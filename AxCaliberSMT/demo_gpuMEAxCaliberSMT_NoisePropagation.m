@@ -27,7 +27,7 @@ r_range         = [0.1 5];
 f_range         = [0.3, 1];
 fscf_range      = [0 0.3];
 DeR_range       = [0.5 1.5];
-R2a_range       = [6, 12];
+R2c_range       = [6, 12];
 k2a_range       = [2,2.5];
 R2e_range       = [17, 50];
 
@@ -36,7 +36,7 @@ r_GT         = single(rand(1,Nsample) * diff(r_range)        + min(r_range) );
 fcsf_GT      = single(rand(1,Nsample) * diff(fscf_range)     + min(fscf_range));
 f_GT         = single(rand(1,Nsample) * diff(f_range)        + min(f_range));
 DeR_GT       = single(rand(1,Nsample) * diff(DeR_range)      + min(DeR_range));
-R2a_GT       = single(rand(1,1)       * diff(R2a_range)      + min(R2a_range));
+R2c_GT       = single(rand(1,1)       * diff(R2c_range)      + min(R2c_range));
 k2a_GT       = single(rand(1,1)       * diff(k2a_range)      + min(k2a_range));
 R2e_GT       = single(rand(1,Nsample) * diff(R2e_range)      + min(R2e_range));
 
@@ -49,7 +49,7 @@ pars.fcsf   = single(fcsf_GT);
 pars.DeR    = single(DeR_GT);
 pars.R2e    = single(R2e_GT);
 pars.k2a    = single(k2a_GT);
-pars.R2a    = single(R2a_GT);
+pars.R2c    = single(R2c_GT);
 objGPU      = gpuMEAxCaliberSMT(bval_sorted, ldelta_sorted, BDELTA_sorted, te_sorted, [],[]);
 s           = objGPU.FWD(pars, model);
 

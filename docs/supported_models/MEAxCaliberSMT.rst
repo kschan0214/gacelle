@@ -8,7 +8,7 @@ gpuMEAxCaliberSMT
 .. warning::
    ``gpuMEAxCaliberSMT`` is **experimental**. Its interface and behaviour may change.
 
-Multi-echo AxCaliberSMT (ME-AxCaliberSMT) estimates the axon radius together with compartmental relaxation from spherical-mean diffusion MRI acquired at two or more echo times. It extends :ref:`supportedmodels-AxCaliberSMT` with intra- and extra-axonal R2: the intra-axonal R2 depends on the axon radius (R2a + k2a/r), which adds sensitivity to r through the echo-time dependence.
+Multi-echo AxCaliberSMT (ME-AxCaliberSMT) estimates the axon radius together with compartmental relaxation from spherical-mean diffusion MRI acquired at two or more echo times. It extends :ref:`supportedmodels-AxCaliberSMT` with intra- and extra-axonal R2: the intra-axonal R2 depends on the axon radius (R2c + k2a/r), which adds sensitivity to r through the echo-time dependence.
 
 The model describes myelinated axons. In grey matter and CSF the fitted r has no physical meaning, so report r only within white matter.
 
@@ -48,7 +48,7 @@ I/O overview
    * - te
      - echo time [s], same size as b
    * - tissueProperties
-     - fixed tissue properties (diffusivities, intrinsic R2a, k2a); [] for the defaults
+     - fixed tissue properties (diffusivities, intrinsic axonal R2 ``R2c0``, k2a); [] for the defaults
    * - model
      - model variant; [] for the default
    * - Nav
@@ -67,7 +67,7 @@ I/O overview
    * - mask
      - 3D mask [x,y,z]
    * - fitting
-     - fitting options; class-specific: ``isFitCSF`` (default true), ``isFitR2a``, ``isFitk2a``, ``isFitS0`` (default false), ``start`` (default ``'likelihood'``)
+     - fitting options; class-specific: ``isFitCSF`` (default true), ``isFitR2c``, ``isFitk2a``, ``isFitS0`` (default false), ``start`` (default ``'likelihood'``)
    * - extraData
      - acquisition information for full DWI input; ``noiseSigma`` and ``priorLabels`` for ``mcmc_bayes`` (see :ref:`mcmc-bayes`)
    * - pars0

@@ -14,9 +14,9 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
         % r     : Axon radius [um],
         % R2e   : Extra-neurite R2 [1/s]
         % k2a   : rate of axon radius induced T2 [um/s]
-        % R2a   : Intrinsic neurite R2 [1/s]
+        % R2c   : Intrinsic neurite R2 [1/s]
         % 
-        modelParams     = {'f'; 'fcsf';'DeR';  'r';'r_cov';'R2e';'k2a';'R2a'};
+        modelParams     = {'f'; 'fcsf';'DeR';  'r';'r_cov';'R2e';'k2a';'R2c'};
         ub              = [  1;      1;  1.7;    5;    1;   50;    4; 20];
         lb              = [  0;      0;    0;1e-10;   1e-4;    1;    0;  5];
         startPoint      = [0.6;      0;    2;  0.5;    0.2;   30;  2.4;  8];
@@ -71,7 +71,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
         Scsf;
 
         % tissue properties
-        R2c     = 1/126.97e-3;  % axonal T2 constant term [1/s] 
+        R2c0    = 1/126.97e-3;  % nominal intrinsic axonal R2 [1/s] (fixed value / start of the R2c parameter)
         rho2    = 1.16*2;       % axonal surface to volume ratio [um/s]
         Dcsf    = 3;            % diffusivity in CSF [um2/ms]
         D0      = 1.7;          % intrinsic diffusivity in tissue [um2/ms]
@@ -111,7 +111,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
         %               .DeL:   Extracellular longitudinal diffusivity [um2/ms] (default: 1.7)
         %               .Dcsf:  CSF diffusivity [um2/ms] (default: 3)
         %               .R2csf: R2(=1/T2) of CSF [1/s] (default: 0.5)
-        %               .R2c:   Intrinsic axonal R2 [1/s] (default:1/126.97e-3)
+        %               .R2c0: Intrinsic axonal R2 [1/s] (default:1/126.97e-3)
         %               .rho2:  coeffient of 1/r dependence [um/s] (default:1.16*2)
         %           -model: 'narrow' or 'wide' pulse
         %
@@ -159,7 +159,8 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             if isfield(tissueProperties,'Dcsf');    this.Dcsf   = (single( tissueProperties.Dcsf ));     end
             % relaxation
             if isfield(tissueProperties,'R2csf');   this.R2csf  = (single( tissueProperties.R2csf ));    end
-            if isfield(tissueProperties,'R2c');     this.R2c    = (single( tissueProperties.R2c ));      end
+            if isfield(tissueProperties,'R2c0');    this.R2c0   = single(tissueProperties.R2c0);
+            elseif isfield(tissueProperties,'R2c');  this.R2c0   = single(tissueProperties.R2c);   end   % old field name
             if isfield(tissueProperties,'rho2');    this.rho2   = (single( tissueProperties.rho2 ));     end
 
             if ~isempty(model); this.model  = model;                        end
@@ -190,7 +191,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
 
             % only 1 TE, reduce the model to standard AxCaliberSMT
             if unique(this.te) == 0
-                for kpar = {'R2a','R2e','k2a'}
+                for kpar = {'R2c','R2e','k2a'}
                     idx = find(ismember(this.modelParams,kpar));
                     this.modelParams(idx)   = [];
                     this.lb(idx)            = [];
@@ -209,8 +210,8 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             end
 
             % whether fitting CSF compartment or not
-            if ~fitting.isFitR2a
-                idx = find(ismember(this.modelParams,'R2a'));
+            if ~fitting.isFitR2c
+                idx = find(ismember(this.modelParams,'R2c'));
                 this.modelParams(idx)       = [];
                 this.lb(idx)                = [];
                 this.ub(idx)                = [];
@@ -254,7 +255,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             disp(['Diffusivity extra-cellular axial (um2/ms)    : ' num2str(this.DeL,'%.2f')]);
             disp(['Diffusivity CSF (um2/ms)                     : ' num2str(this.Dcsf,'%.2f')]);
             if ~unique(this.te) == 0
-                disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c*1e3,'%.2f')]);
+                disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c0*1e3,'%.2f')]);
                 disp(['Surface-to-volume ratio constant (ms)        : ' num2str(this.rho2,'%.2f')]);
             end
             disp('----------------')
@@ -433,9 +434,9 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
         % Thin wrapper of askadam().optimisation -- kept as its own method
         % (matching gpuMEAxCaliberSMT.m's run_askadam) so fit() dispatches
         % through a named solver entry point rather than constructing
-        % askadam() inline. No lambdaR2aPrior/custom-regularisation hook
+        % askadam() inline. No lambdaR2cPrior/custom-regularisation hook
         % here (out of scope for this class -- see gpuMEAxCaliberSMT.m's
-        % run_askadam/reg_R2aPrior if that's ever needed), and no 'solver'
+        % run_askadam/reg_R2cPrior if that's ever needed), and no 'solver'
         % argument passed to FWD (this class's FWD has no mcmc-specific
         % arrayfun branch, unlike gpuMEAxCaliberSMT.m's).
         function out = run_askadam(this, data, mask, w, pars0, fitting)
@@ -653,16 +654,16 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
                     case 'likelihood'
                         % using maximum likelihood method to estimate starting points
                         x0 = this.estimate_prior(y,mask,[]);
-                        % R2a and k2a are global constants
-                        if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % R2c and k2a are global constants
+                        if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
     
                     case 'default'
                         % use fixed points
                         fprintf('Using default starting points for all voxels at [%s]: [%s]\n', cell2str(this.modelParams),replace(num2str(this.startPoint(:).',' %.2f'),' ',','));
                         x0 = utils.initialise_x0(dims,this.modelParams,this.startPoint);
-                        % R2a and k2a are global constants
-                        if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % R2c and k2a are global constants
+                        if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
                 end
@@ -697,15 +698,15 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
                 end
                 fprintf('Using default starting points for [%s], with per-parameter overrides for [%s]\n', ...
                     cell2str(this.modelParams), cell2str(appliedFields));
-                % R2a and k2a are global constants
-                if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                % R2c and k2a are global constants
+                if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                 if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
             else
                 % user defined starting point
                 x0 = fitting.start(:);
                 fprintf('Using user-defined starting points for all voxels at [%s]: [%s]\n',cell2str(this.modelParams),replace(num2str(x0(:).',' %.2f'),' ',','));
                 x0 = utils.initialise_x0(dims,this.modelParams,x0);
-                if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                 if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
             end
@@ -779,8 +780,8 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
                 pars0.(this.modelParams{km}) = pars(:,:,:,km); ...
             end
             % global constant for the data
-            if any(ismember(this.modelParams,'R2a'))
-                pars0.R2a  = unique(pars0.R2a);
+            if any(ismember(this.modelParams,'R2c'))
+                pars0.R2c  = unique(pars0.R2c);
             end
             if any(ismember(this.modelParams,'k2a'))
                 pars0.k2a  = unique(pars0.k2a);
@@ -799,7 +800,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
                                0.1 0.1  ;   % radius CoV
                                 20 50   ;   % R2e
                          this.rho2 this.rho2   % k2a 
-                          this.R2c this.R2c];  % R2a
+                          this.R2c0 this.R2c0];  % R2c
             else
                 intervals = varargin{1};
             end
@@ -834,8 +835,8 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
                 else
                     idx = cat(1,idx,6);
                 end
-                if any(ismember(this.modelParams,'R2a'))
-                    params.R2a  = pars(7,:);
+                if any(ismember(this.modelParams,'R2c'))
+                    params.R2c  = pars(7,:);
                 else
                     idx = cat(1,idx,7);
                 end
@@ -911,10 +912,10 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             else
                 R2e = 0;
             end
-            if isfield(pars,'R2a')
-                R2a = pars.R2a;
+            if isfield(pars,'R2c')
+                R2c = pars.R2c;
             else
-                R2a = this.R2c;
+                R2c = this.R2c0;
             end
             if isfield(pars,'k2a')
                 k2a = pars.k2a;
@@ -927,7 +928,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             [reff_AxCaliber, reff_T2] = this.moments_to_effective_radii(r, r_cov, this.distribution);
 
             % intra-axonal signal
-            Sa = this.diffusion_relaxation_SMT_stick(this.g, this.delta, this.Delta, this.b,this.te,this.D0,reff_AxCaliber,reff_T2,this.Da, R2a, k2a, this.model) ;
+            Sa = this.diffusion_relaxation_SMT_stick(this.g, this.delta, this.Delta, this.b,this.te,this.D0,reff_AxCaliber,reff_T2,this.Da, R2c, k2a, this.model) ;
             % extracellular signal
             Se = this.diffusion_relaxation_SMT_zeppelin(this.b,this.te,this.DeL,DeR, R2e);
             % Combined signal
@@ -1077,7 +1078,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
 
         %%%%%%%%%% Compartmental signal
         % restricted stick
-        function S = diffusion_relaxation_SMT_stick(g, delta, Delta,b,te,D0,reff_diff,reff_T2,Da, R2a, k2a, model)
+        function S = diffusion_relaxation_SMT_stick(g, delta, Delta,b,te,D0,reff_diff,reff_T2,Da, R2c, k2a, model)
 
             switch lower(model)
                 case 'narrow'
@@ -1096,7 +1097,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             % diffusion_relaxation_SMT_zeppelin below already uses for
             % dDe.
             bDaC = max(b.*Da - C, gpuMEAxCaliberSMT_radiusDist.epsilon);
-            S = sqrt(pi./(4*bDaC)) .* exp(-C) .* erf(sqrt(bDaC)) .* exp(-te.*( R2a + k2a./reff_T2));
+            S = sqrt(pi./(4*bDaC)) .* exp(-C) .* erf(sqrt(bDaC)) .* exp(-te.*( R2c + k2a./reff_T2));
 
         end
 
@@ -1118,9 +1119,9 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
         end
 
         % unrestricted stick
-        function S = diffusion_relaxation_SMT_stick_unrestricted(b,te,Da, R2a, k2a)
+        function S = diffusion_relaxation_SMT_stick_unrestricted(b,te,Da, R2c, k2a)
 
-            S = sqrt(pi./(4*(b.*Da ))) .* erf(sqrt(b.*Da )) .* exp(-te.*( R2a + k2a./r));
+            S = sqrt(pi./(4*(b.*Da ))) .* erf(sqrt(b.*Da )) .* exp(-te.*( R2c + k2a./r));
 
         end
 
@@ -1167,7 +1168,7 @@ classdef gpuMEAxCaliberSMT_radiusDist < handle
             if ~isfield(fitting,'regmap');      fitting2.regmap     = {'f'};            end
             if ~isfield(fitting,'start');       fitting2.start      = 'likelihood';     end
             if ~isfield(fitting,'isFitCSF');    fitting2.isFitCSF   = true;             end
-            if ~isfield(fitting,'isFitR2a');    fitting2.isFitR2a   = false;            end
+            if ~isfield(fitting,'isFitR2c');    fitting2.isFitR2c   = false;            end
             if ~isfield(fitting,'isFitk2a');    fitting2.isFitk2a   = false;            end
 
             if ~iscell(fitting2.regmap)

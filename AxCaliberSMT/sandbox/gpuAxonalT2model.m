@@ -21,7 +21,7 @@ classdef gpuAxonalT2model < handle
     % r     : Axon radius [um]
     % S0    : DW signal [au]
     % k2a   : rate of axon radius induced T2 [um/s]
-    % R2a   : Intrinsic neurite R2 [1/s]
+    % R2c   : Intrinsic neurite R2 [1/s]
     % noise : noise
     %
     % modelParams{k} <-> ub(k) <-> lb(k) <-> startPoint(k) <-> step(k)
@@ -33,7 +33,7 @@ classdef gpuAxonalT2model < handle
     % that updateProperty() can strip it by name without hardcoding an
     % index. Any future solver-conditional parameter should likewise
     % go last.
-        modelParams     = {  'r'; 'S0';'k2a';'R2a';'noise'};
+        modelParams     = {  'r'; 'S0';'k2a';'R2c';'noise'};
         ub              = [    5;    5;    4;   20;    0.1];
         lb              = [1e-10;    0;    0;    5;   0.01];
         startPoint      = [    1;  0.1;  2.4;    8;  0.005];
@@ -47,7 +47,7 @@ classdef gpuAxonalT2model < handle
 
         % tissue properties (default values from Barakovic et al., 2023,
         % Front. Neurosci. 17, 1209521, https://doi.org/10.3389/fnins.2023.1209521)
-        R2c     = 1/126.97e-3;  % axonal T2 constant term [1/s]
+        R2c0    = 1/126.97e-3;  % nominal intrinsic axonal R2 [1/s] (fixed value / start of the R2c parameter)
         rho2    = 1.16*2;       % axonal surface to volume ratio [um/s]
     end
 
@@ -71,7 +71,7 @@ classdef gpuAxonalT2model < handle
         %       input:
         %           - te:       echo time               [s] (if Nt>1)
         %           - tissueProperties
-        %               .R2c:   Intrinsic axonal R2 [1/s] (default:1/126.97e-3)
+        %               .R2c0: Intrinsic axonal R2 [1/s] (default:1/126.97e-3)
         %               .rho2:  coeffient of 1/r dependence [um/s] (default:1.16*2)
         %
         %  Authors:
@@ -84,14 +84,15 @@ classdef gpuAxonalT2model < handle
 
             % user defined
             % relaxation
-            if isfield(tissueProperties,'R2c');     this.R2c    = single(tissueProperties.R2c);      end
+            if isfield(tissueProperties,'R2c0');    this.R2c0   = single(tissueProperties.R2c0);
+            elseif isfield(tissueProperties,'R2c');  this.R2c0   = single(tissueProperties.R2c);   end   % old field name
             if isfield(tissueProperties,'rho2');    this.rho2   = single(tissueProperties.rho2);     end
 
         end
 
         % Strip solver-/option-conditional entries from the 5 index-
         % aligned model-parameter arrays (modelParams/ub/lb/startPoint/
-        % step), based on fitting.solver/isFitR2a/isFitk2a. Must be
+        % step), based on fitting.solver/isFitR2c/isFitk2a. Must be
         % called before those arrays are used to build fitting.ub/lb
         % (see fit()), so the arrays this class exposes for a given fit
         % always match what was actually requested.
@@ -108,8 +109,8 @@ classdef gpuAxonalT2model < handle
             end
 
             % whether fitting axonal R2 or not
-            if ~fitting.isFitR2a
-                idx = find(ismember(this.modelParams,'R2a'));
+            if ~fitting.isFitR2c
+                idx = find(ismember(this.modelParams,'R2c'));
                 this.modelParams(idx)       = [];
                 this.lb(idx)                = [];
                 this.ub(idx)                = [];
@@ -146,7 +147,7 @@ classdef gpuAxonalT2model < handle
             disp('----------------')
             disp('Fixed parameters');
             disp('----------------')
-            disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c*1e3,'%.2f')]);
+            disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c0*1e3,'%.2f')]);
             disp(['Surface-to-volume ratio constant (ms)        : ' num2str(this.rho2,'%.2f')]);
             disp('----------------')
 
@@ -302,7 +303,7 @@ classdef gpuAxonalT2model < handle
         %   .TVmode             : mode for TV regulariation, '2D'|'3D', default = '2D'
         %   .regmap             : parameter map used for regularisation, default = {'r'}
         %   .solver             : 'askadam'|'mcmc', default = 'askadam'
-        %   .isFitR2a           : whether to fit R2a (otherwise fixed at this.R2c), default = false
+        %   .isFitR2c           : whether to fit R2c (otherwise fixed at this.R2c0), default = false
         %   .isFitk2a           : whether to fit k2a (otherwise fixed at this.rho2), default = false
         %   .lossFunction       : loss for data fidelity term, 'L1'|'L2'|'MSE', default = 'L1'
         %   .display            : online display the fitting process on figure, true|false, defualt = false
@@ -436,9 +437,9 @@ classdef gpuAxonalT2model < handle
         %   'default'    : same fixed startPoint value for every voxel
         %   (numeric)    : user-supplied fixed value(s) for every voxel,
         %                  same order/length as this.modelParams
-        % In the 'default' and numeric-vector cases, R2a/k2a (when not
+        % In the 'default' and numeric-vector cases, R2c/k2a (when not
         % being fitted) are afterwards overwritten with their fixed
-        % class constants (this.R2c/this.rho2), since they are global
+        % class constants (this.R2c0/this.rho2), since they are global
         % constants shared by every voxel, not per-voxel unknowns.
         %
         % Input
@@ -464,16 +465,16 @@ classdef gpuAxonalT2model < handle
                     case 'likelihood'
                         % using maximum likelihood method to estimate starting points
                         x0 = this.estimate_prior(y,mask);
-                        % R2a and k2a are global constants
-                        % if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % R2c and k2a are global constants
+                        % if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         % if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
     
                     case 'default'
                         % use fixed points
                         fprintf('Using default starting points for all voxels at [%s]: [%s]\n', cell2str(this.modelParams),replace(num2str(this.startPoint(:).',' %.2f'),' ',','));
                         x0 = utils.initialise_x0(dims,this.modelParams,this.startPoint);
-                        % R2a and k2a are global constants
-                        if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % R2c and k2a are global constants
+                        if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
                 end
@@ -482,7 +483,7 @@ classdef gpuAxonalT2model < handle
                 x0 = fitting.start(:);
                 fprintf('Using user-defined starting points for all voxels at [%s]: [%s]\n',cell2str(this.modelParams),replace(num2str(x0(:).',' %.2f'),' ',','));
                 x0 = utils.initialise_x0(dims,this.modelParams,x0);
-                if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                 if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
             end
@@ -513,7 +514,7 @@ classdef gpuAxonalT2model < handle
 
             % convert to radius
             r_max       = 20; % um, upper bound
-            r           = this.rho2./(r2 - this.R2c); % inverse of R2 = R2c + rho2/r
+            r           = this.rho2./(r2 - this.R2c0); % inverse of R2 = R2c + rho2/r
             r(r<0)      = 0;
             r(r>r_max)  = r_max;
             r           = r .* mask;
@@ -534,8 +535,8 @@ classdef gpuAxonalT2model < handle
             if any(ismember(this.modelParams,'k2a'))
                 pars0.k2a  = this.rho2;
             end
-            if any(ismember(this.modelParams,'R2a'))
-                pars0.R2a  = this.R2c;
+            if any(ismember(this.modelParams,'R2c'))
+                pars0.R2c  = this.R2c0;
             end
             % noise (mcmc only): the likelihood method above has no
             % closed-form noise estimate, so seed it uniformly at its
@@ -549,9 +550,9 @@ classdef gpuAxonalT2model < handle
         %%  Signal related functions
 
         % Forward model: predicts the (S0-normalised) multi-echo signal
-        % for a given set of parameters. R2a/k2a fall back to their
-        % fixed class constants (this.R2c/this.rho2) when not present
-        % as fields of pars, i.e. when fitting.isFitR2a/isFitk2a are
+        % for a given set of parameters. R2c/k2a fall back to their
+        % fixed class constants (this.R2c0/this.rho2) when not present
+        % as fields of pars, i.e. when fitting.isFitR2c/isFitk2a are
         % false and they are therefore not being estimated per voxel.
         % Called by askadam()/mcmc().optimisation() as the model
         % function handle (@this.FWD); works unmodified for both
@@ -563,10 +564,10 @@ classdef gpuAxonalT2model < handle
             % minimal fitting parameters
             r   = pars.r;
             S0  = pars.S0;
-            if isfield(pars,'R2a')
-                R2a = pars.R2a;
+            if isfield(pars,'R2c')
+                R2c = pars.R2c;
             else
-                R2a = this.R2c;
+                R2c = this.R2c0;
             end
             if isfield(pars,'k2a')
                 k2a = pars.k2a;
@@ -575,7 +576,7 @@ classdef gpuAxonalT2model < handle
             end
 
             % intra-axonal signal
-            s = this.signal_axonal_T2(this.te,S0,r, R2a, k2a) ;
+            s = this.signal_axonal_T2(this.te,S0,r, R2c, k2a) ;
                 
         end
 
@@ -586,14 +587,14 @@ classdef gpuAxonalT2model < handle
         %% Utility
         %%%%%%%%%% Compartmental signal
         % Surface-based axon-radius-dependent T2 relaxation model:
-        % R2(r) = R2a + k2a/r, i.e. intrinsic intra-axonal R2 plus a
+        % R2(r) = R2c + k2a/r, i.e. intrinsic intra-axonal R2 plus a
         % surface-relaxivity term that grows as the axon's
         % surface-to-volume ratio increases (smaller r). See
         % Barakovic et al., 2023, Front. Neurosci. 17, 1209521,
         % https://doi.org/10.3389/fnins.2023.1209521
-        function S = signal_axonal_T2(te,s0,r, R2a, k2a)
+        function S = signal_axonal_T2(te,s0,r, R2c, k2a)
 
-            S = s0.* exp(-te.*( R2a + k2a./r));
+            S = s0.* exp(-te.*( R2c + k2a./r));
 
         end
 
@@ -650,7 +651,7 @@ classdef gpuAxonalT2model < handle
         % with its default value. Delegates the generic solver options
         % to askadam.check_set_default_basic/mcmc.check_set_default_basic
         % (chosen by fitting.solver, default 'askadam'), then adds this
-        % model's own options (regmap/start/isFitR2a/isFitk2a).
+        % model's own options (regmap/start/isFitR2c/isFitk2a).
         function fitting2 = check_set_default(fitting)
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
 
@@ -673,7 +674,7 @@ classdef gpuAxonalT2model < handle
             % get customised fitting setting check
             if ~isfield(fitting,'regmap');      fitting2.regmap     = {'r'};            end
             if ~isfield(fitting,'start');       fitting2.start      = 'likelihood';     end
-            if ~isfield(fitting,'isFitR2a');    fitting2.isFitR2a   = false;            end
+            if ~isfield(fitting,'isFitR2c');    fitting2.isFitR2c   = false;            end
             if ~isfield(fitting,'isFitk2a');    fitting2.isFitk2a   = false;            end
 
             if ~iscell(fitting2.regmap)

@@ -17,7 +17,7 @@ classdef gpuMEAxCaliberSMT < handle
     % r         : Axon radius [um],
     % R2e       : Extra-neurite R2 [1/s]
     % k2a       : rate of axon radius induced T2 [um/s]
-    % R2a       : Intrinsic neurite R2 [1/s]
+    % R2c       : Intrinsic neurite R2 [1/s]
     % S0        : per-voxel signal amplitude at the first echo/b=0
     %             (fitting.isFitS0-conditional; see updateProperty/FWD).
     %             Only meaningful when prepare_dwi_data's per-voxel
@@ -36,7 +36,7 @@ classdef gpuMEAxCaliberSMT < handle
     % updateProperty() can strip it by name without hardcoding an index,
     % and fit() (~line 521) can locate it via this.modelParams{end}. Any
     % future solver-conditional parameter should likewise go last.
-        modelParams     = {'f'; 'fcsf';'DeR';  'r';'R2e';'k2a';'R2a';  'S0';'noise'};
+        modelParams     = {'f'; 'fcsf';'DeR';  'r';'R2e';'k2a';'R2c';  'S0';'noise'};
         ub              = [  1;      1;  1.7;    5;   50;    4;   20;    10;   0.1];
         lb              = [  0;      0;    0;1e-10;    1;    0;    5;     0; 0.001];
         startPoint      = [0.6;   0.05;    1;  0.5;   30;  2.4;    8;     1; 0.005];
@@ -55,7 +55,7 @@ classdef gpuMEAxCaliberSMT < handle
         epsilon = utils.epsilon;
 
         % tissue properties
-        R2c     = 1/126.97e-3;  % axonal T2 constant term [1/s] 
+        R2c0    = 1/126.97e-3;  % nominal intrinsic axonal R2 [1/s]: fixed value of R2c when not fitted, its start value, and the centre of lambdaR2cPrior
         rho2    = 1.16*2;       % axonal surface to volume ratio [um/s]
         Dcsf    = 3;            % diffusivity in CSF [um2/ms]
         D0      = 1.7;          % intrinsic diffusivity in tissue [um2/ms]
@@ -63,6 +63,12 @@ classdef gpuMEAxCaliberSMT < handle
         DeL     = 1.7;          % extracellular longitudinal diffusivity [um2/ms]
         R2csf   = 0.5;          % R2(=1/T2) of CSF [1/s]
         model   = 'wide';
+    end
+
+    properties (Dependent, Hidden)
+    % deprecated alias of R2c0 (the property was called R2c before the R2a -> R2c parameter rename);
+    % reading or setting it warns once and acts on R2c0
+        R2c;
     end
 
     properties (GetAccess = public, SetAccess = protected)
@@ -114,7 +120,8 @@ classdef gpuMEAxCaliberSMT < handle
         %               .DeL:   Extracellular longitudinal diffusivity [um2/ms] (default: 1.7)
         %               .Dcsf:  CSF diffusivity [um2/ms] (default: 3)
         %               .R2csf: R2(=1/T2) of CSF [1/s] (default: 0.5)
-        %               .R2c:   Intrinsic axonal R2 [1/s] (default:1/126.97e-3)
+        %               .R2c0:  Nominal intrinsic axonal R2 [1/s] (default:1/126.97e-3);
+        %                       the old field name .R2c is still accepted (deprecated)
         %               .rho2:  coeffient of 1/r dependence [um/s] (default:1.16*2)
         %           -model: 'narrow' or 'wide' pulse
         %           - varargin{1}: (optional) Nav, # averaged volumes (e.g. gradient directions x averages)
@@ -155,7 +162,11 @@ classdef gpuMEAxCaliberSMT < handle
             if isfield(tissueProperties,'Dcsf');    this.Dcsf   = single(tissueProperties.Dcsf);     end
             % relaxation
             if isfield(tissueProperties,'R2csf');   this.R2csf  = single(tissueProperties.R2csf);    end
-            if isfield(tissueProperties,'R2c');     this.R2c    = single(tissueProperties.R2c);      end
+            if isfield(tissueProperties,'R2c0');    this.R2c0   = single(tissueProperties.R2c0);     end
+            if isfield(tissueProperties,'R2c') && ~isfield(tissueProperties,'R2c0')   % deprecated name (before the R2a -> R2c0/R2c rename)
+                gpuMEAxCaliberSMT.warn_renamed('tissueProperties.R2c', 'tissueProperties.R2c0');
+                this.R2c0   = single(tissueProperties.R2c);
+            end
             if isfield(tissueProperties,'rho2');    this.rho2   = single(tissueProperties.rho2);     end
 
             if ~isempty(model);                     this.model  = model;                end
@@ -165,7 +176,7 @@ classdef gpuMEAxCaliberSMT < handle
             % fall back to ordinary AxCaliberSMT
             if isscalar(unique(te_sorted))
                 this.R2csf = 0;
-                this.R2c = 0;
+                this.R2c0 = 0;
                 this.rho2 = 0;
             end
             this.Scsf   = ( single(exp(-this.b*this.Dcsf).*exp(-this.te*this.R2csf)) );
@@ -180,6 +191,16 @@ classdef gpuMEAxCaliberSMT < handle
                 this.Nav = ones(size(this.b), 'single');
             end
 
+        end
+
+        % deprecated property alias R2c -> R2c0 (see the Dependent, Hidden properties block)
+        function v = get.R2c(this)
+            gpuMEAxCaliberSMT.warn_renamed('property R2c', 'R2c0');
+            v = this.R2c0;
+        end
+        function this = set.R2c(this, v)
+            gpuMEAxCaliberSMT.warn_renamed('property R2c', 'R2c0');
+            this.R2c0 = v;
         end
 
         % update properties according to lmax
@@ -197,7 +218,7 @@ classdef gpuMEAxCaliberSMT < handle
 
             % only 1 TE, reduce the model to standard AxCaliberSMT
             if unique(this.te) == 0
-                for kpar = {'R2a','R2e','k2a'}
+                for kpar = {'R2c','R2e','k2a'}
                     idx = find(ismember(this.modelParams,kpar));
                     this.modelParams(idx)   = [];
                     this.lb(idx)            = [];
@@ -218,8 +239,8 @@ classdef gpuMEAxCaliberSMT < handle
             end
 
             % whether fitting CSF compartment or not
-            if ~fitting.isFitR2a
-                idx = find(ismember(this.modelParams,'R2a'));
+            if ~fitting.isFitR2c
+                idx = find(ismember(this.modelParams,'R2c'));
                 this.modelParams(idx)       = [];
                 this.lb(idx)                = [];
                 this.ub(idx)                = [];
@@ -277,7 +298,7 @@ classdef gpuMEAxCaliberSMT < handle
             disp(['Diffusivity extra-cellular axial (um2/ms)    : ' num2str(this.DeL,'%.2f')]);
             disp(['Diffusivity CSF (um2/ms)                     : ' num2str(this.Dcsf,'%.2f')]);
             if ~(unique(this.te) == 0)
-                disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c*1e3,'%.2f')]);
+                disp(['Intrinsic intra-axonal T2 (ms)               : ' num2str(1/this.R2c0*1e3,'%.2f')]);
                 disp(['Surface-to-volume ratio constant (ms)        : ' num2str(this.rho2,'%.2f')]);
             end
             disp('----------------')
@@ -328,6 +349,7 @@ classdef gpuMEAxCaliberSMT < handle
             % convert datatype to single or logical
             data    = single(data);
             mask    = mask >0;
+            pars0   = gpuMEAxCaliberSMT.map_legacy_pars(pars0);     % pars0.R2a (deprecated) -> pars0.R2c
             if ~isempty(pars0); for km = 1:numel(this.modelParams); pars0.(this.modelParams{km}) = single(pars0.(this.modelParams{km})); end; end
 
             %%%%%%%%%%%%%%%% End Step 1 %%%%%%%%%%%%%%%%
@@ -444,12 +466,12 @@ classdef gpuMEAxCaliberSMT < handle
         %                         underestimation of large r at low neurite
         %                         fraction (see fit_multistart_sweep and
         %                         NS0_20260902/noise_propagation_0a/0b/0c)
-        %   .lambdaR2aPrior     : weight for a penalty pulling the fitted
-        %                         (per-voxel) R2a back toward the class-default
-        %                         prior this.R2c (askadam solver only), default
+        %   .lambdaR2cPrior     : weight for a penalty pulling the fitted
+        %                         (per-voxel) R2c back toward the class-default
+        %                         prior this.R2c0 (askadam solver only), default
         %                         = 0 (off). Norm matches .lossFunction (L1/
-        %                         L2/MSE/Huber) -- see run_askadam/reg_R2aPrior.
-        %                         R2a is meant to represent one tissue
+        %                         L2/MSE/Huber) -- see run_askadam/reg_R2cPrior.
+        %                         R2c is meant to represent one tissue
         %                         constant but askadam fits it as an ordinary
         %                         per-voxel free parameter with no
         %                         architectural constraint to stay uniform;
@@ -478,6 +500,7 @@ classdef gpuMEAxCaliberSMT < handle
             % set initial tarting points
             if nargin < 5; pars0 = []; % no initial starting points
             else
+                pars0 = gpuMEAxCaliberSMT.map_legacy_pars(pars0);   % pars0.R2a (deprecated) -> pars0.R2c
                 if ~isempty(pars0); for km = 1:numel(this.modelParams); pars0.(this.modelParams{km}) = single(pars0.(this.modelParams{km})); end; end
             end
 
@@ -524,8 +547,8 @@ classdef gpuMEAxCaliberSMT < handle
 
         end
 
-        % Wraps askadam().optimisation, adding the optional R2a-prior
-        % regularisation (fitting.lambdaR2aPrior, see reg_R2aPrior) via
+        % Wraps askadam().optimisation, adding the optional R2c-prior
+        % regularisation (fitting.lambdaR2cPrior, see reg_R2cPrior) via
         % askadam's custom-regularisation-handle mechanism when
         % requested; falls back to askadam's own default (TV)
         % regularisation path otherwise, exactly as every caller did
@@ -538,40 +561,40 @@ classdef gpuMEAxCaliberSMT < handle
         % of fit_multistart_sweep's calls, all funnel through this).
         function out = run_askadam(this, data, mask, w, pars0, fitting)
 
-            if isfield(fitting,'lambdaR2aPrior') && fitting.lambdaR2aPrior > 0
-                if any(strcmp(fitting.modelParams,'R2a'))
-                    userfuncCell = {@this.FWD, @this.reg_R2aPrior};
+            if isfield(fitting,'lambdaR2cPrior') && fitting.lambdaR2cPrior > 0
+                if any(strcmp(fitting.modelParams,'R2c'))
+                    userfuncCell = {@this.FWD, @this.reg_R2cPrior};
                     modelInput   = {fitting.solver};
-                    regulInput   = {fitting.lambdaR2aPrior, fitting.lossFunction};   % norm matches the data-fidelity loss (see reg_R2aPrior)
+                    regulInput   = {fitting.lambdaR2cPrior, fitting.lossFunction};   % norm matches the data-fidelity loss (see reg_R2cPrior)
                     out = askadam().optimisation(data, mask, w, pars0, fitting, userfuncCell, {modelInput, regulInput});
                     return
                 else
-                    warning('gpuMEAxCaliberSMT:lambdaR2aPriorIgnored', ...
-                        'fitting.lambdaR2aPrior>0 but R2a is not an active fitted parameter for this call (isFitR2a=false or single-TE) -- ignored.');
+                    warning('gpuMEAxCaliberSMT:lambdaR2cPriorIgnored', ...
+                        'fitting.lambdaR2cPrior>0 but R2c is not an active fitted parameter for this call (isFitR2c=false or single-TE) -- ignored.');
                 end
             end
             out = askadam().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting.solver);
         end
 
-        % Penalty pulling the fitted (per-voxel) R2a back toward the
-        % class-default prior this.R2c, weighted by lambda. The NORM
+        % Penalty pulling the fitted (per-voxel) R2c back toward the
+        % class-default prior this.R2c0, weighted by lambda. The NORM
         % matches fitting.lossFunction (same switch as askadam.
         % model_gradient's own data-fidelity term), so the
         % regularisation is consistent with whatever loss the data-
-        % fidelity term itself uses -- L1: lambda*mean(|R2a-R2c|);
-        % L2/MSE: lambda*mean((R2a-R2c)^2); Huber: lambda*mean(huber_
-        % delta1(R2a-R2c)). Used via askadam's custom-regularisation-
-        % function hook (see run_askadam) -- R2a is meant to represent
+        % fidelity term itself uses -- L1: lambda*mean(|R2c-R2c0|);
+        % L2/MSE: lambda*mean((R2c-R2c0)^2); Huber: lambda*mean(huber_
+        % delta1(R2c-R2c0)). Used via askadam's custom-regularisation-
+        % function hook (see run_askadam) -- R2c is meant to represent
         % one tissue constant, but askadam fits it as an ordinary
         % per-voxel free parameter with no architectural constraint to
         % stay uniform; this penalty adds stability without hard-
         % clamping it.
-        function loss_prior = reg_R2aPrior(this, parameters, lambda, lossFunction)
-            if ~isfield(parameters,'R2a')
-                loss_prior = 0;   % R2a not an active fitted parameter this call
+        function loss_prior = reg_R2cPrior(this, parameters, lambda, lossFunction)
+            if ~isfield(parameters,'R2c')
+                loss_prior = 0;   % R2c not an active fitted parameter this call
                 return
             end
-            d = parameters.R2a(:) - this.R2c;
+            d = parameters.R2c(:) - this.R2c0;
             switch lower(lossFunction)
                 case 'l1'
                     loss_prior = lambda * mean(abs(d),'all');
@@ -600,7 +623,7 @@ classdef gpuMEAxCaliberSMT < handle
         % resloss candidate as a per-voxel seed map (via determine_x0's
         % existing isstruct(fitting.start) branch), then runs ONE
         % consolidating joint fit seeded with that map -- so any globally-
-        % shared fitted parameter (e.g. R2a) still ends up estimated once,
+        % shared fitted parameter (e.g. R2c) still ends up estimated once,
         % self-consistently, across the whole dataset, unlike returning the
         % mixed per-voxel-best result directly.
         %
@@ -691,7 +714,7 @@ classdef gpuMEAxCaliberSMT < handle
             seedMap      = val_bank(linIdx);
 
             % consolidating fit: single joint fit seeded per-voxel with
-            % seedMap, so any globally-shared parameter (e.g. R2a) is
+            % seedMap, so any globally-shared parameter (e.g. R2c) is
             % estimated once and self-consistently across the whole dataset
             fitting_final       = fitting;
             fitting_final.start = struct(pname, seedMap);
@@ -909,21 +932,21 @@ classdef gpuMEAxCaliberSMT < handle
                     case 'likelihood'
                         % using maximum likelihood method to estimate starting points
                         x0 = this.estimate_prior(y,mask,[]);
-                        % R2a and k2a are global constants (only as a STARTING
+                        % R2c and k2a are global constants (only as a STARTING
                         % point here -- askadam does not architecturally keep
                         % them uniform during optimisation; fitting.
-                        % lambdaR2aPrior can softly pull R2a back toward this
-                        % same this.R2c prior throughout fitting, see
-                        % run_askadam/reg_R2aPrior)
-                        if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % lambdaR2cPrior can softly pull R2c back toward this
+                        % same this.R2c0 prior throughout fitting, see
+                        % run_askadam/reg_R2cPrior)
+                        if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
     
                     case 'default'
                         % use fixed points
                         fprintf('Using default starting points for all voxels at [%s]: [%s]\n', cell2str(this.modelParams),replace(num2str(this.startPoint(:).',' %.2f'),' ',','));
                         x0 = utils.initialise_x0(dims,this.modelParams,this.startPoint);
-                        % R2a and k2a are global constants
-                        if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                        % R2c and k2a are global constants
+                        if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                         if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
                 end
@@ -947,7 +970,7 @@ classdef gpuMEAxCaliberSMT < handle
                 % Named-by-field (not a positional vector/cell) because
                 % this.modelParams' length and order depend on which
                 % parameters are actually configured to be fit for THIS
-                % call (fitting.isFitR2a/isFitk2a/isFitCSF, the solver,
+                % call (fitting.isFitR2c/isFitk2a/isFitCSF, the solver,
                 % the loss function, ...) -- e.g. k2a and a 'noise'
                 % nuisance term drop out entirely for some
                 % configurations. A caller snapshotting this.startPoint/
@@ -962,13 +985,13 @@ classdef gpuMEAxCaliberSMT < handle
                 % each voxel's own likely value -- from a cheap per-voxel
                 % heuristic, say -- while every other parameter still
                 % starts from one shared scalar, all within a SINGLE
-                % joint fit (so any globally-shared parameter, e.g. R2a
+                % joint fit (so any globally-shared parameter, e.g. R2c
                 % below, is estimated ONCE and consistently for the
                 % whole dataset, unlike running several separate fits
                 % with different scalar starts and picking the best
                 % result per voxel afterwards, which would leave
                 % different voxels implicitly relying on different
-                % fitted R2a values).
+                % fitted R2c values).
                 %
                 % Purely an ADDITIONAL accepted type for fitting.start --
                 % existing callers passing a plain numeric vector (or
@@ -999,15 +1022,15 @@ classdef gpuMEAxCaliberSMT < handle
                 end
                 fprintf('Using default starting points for [%s], with per-parameter overrides for [%s]\n', ...
                     cell2str(this.modelParams), cell2str(appliedFields));
-                % R2a and k2a are global constants
-                if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                % R2c and k2a are global constants
+                if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                 if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
             else
                 % user defined starting point
                 x0 = fitting.start(:);
                 fprintf('Using user-defined starting points for all voxels at [%s]: [%s]\n',cell2str(this.modelParams),replace(num2str(x0(:).',' %.2f'),' ',','));
                 x0 = utils.initialise_x0(dims,this.modelParams,x0);
-                if any(ismember(this.modelParams,'R2a')); x0.R2a = this.R2c;    end
+                if any(ismember(this.modelParams,'R2c')); x0.R2c = this.R2c0;    end
                 if any(ismember(this.modelParams,'k2a')); x0.k2a = this.rho2;   end
 
             end
@@ -1083,8 +1106,8 @@ classdef gpuMEAxCaliberSMT < handle
                 pars0.(this.modelParams{km}) = pars(:,:,:,km); ...
             end
             % global constant for the data
-            if any(ismember(this.modelParams,'R2a'))
-                pars0.R2a  = unique(pars0.R2a);
+            if any(ismember(this.modelParams,'R2c'))
+                pars0.R2c  = unique(pars0.R2c);
             end
             if any(ismember(this.modelParams,'k2a'))
                 pars0.k2a  = unique(pars0.k2a);
@@ -1105,7 +1128,7 @@ classdef gpuMEAxCaliberSMT < handle
                                0.1 5    ;   % axon radius, um;   
                                 20 50   ;   % R2e
                          this.rho2 this.rho2   % k2a 
-                          this.R2c this.R2c];  % R2a
+                          this.R2c0 this.R2c0];  % R2c
             else
                 intervals = varargin{1};
             end
@@ -1144,8 +1167,8 @@ classdef gpuMEAxCaliberSMT < handle
                 else
                     idx = cat(1,idx,5);
                 end
-                if any(ismember(this.modelParams,'R2a'))
-                    params.R2a  = pars(6,:);
+                if any(ismember(this.modelParams,'R2c'))
+                    params.R2c  = pars(6,:);
                 else
                     idx = cat(1,idx,6);
                 end
@@ -1239,10 +1262,10 @@ classdef gpuMEAxCaliberSMT < handle
             else
                 R2e = 0;
             end
-            if isfield(pars,'R2a')
-                R2a = pars.R2a;
+            if isfield(pars,'R2c')
+                R2c = pars.R2c;
             else
-                R2a = this.R2c;
+                R2c = this.R2c0;
             end
             if isfield(pars,'k2a')
                 k2a = pars.k2a;
@@ -1251,7 +1274,7 @@ classdef gpuMEAxCaliberSMT < handle
             end
 
             % intra-axonal signal
-            Sa = this.diffusion_relaxation_SMT_stick(this.g, this.delta, this.Delta, this.b,this.te,this.D0,r,this.Da, R2a, k2a, this.model, solver) ;
+            Sa = this.diffusion_relaxation_SMT_stick(this.g, this.delta, this.Delta, this.b,this.te,this.D0,r,this.Da, R2c, k2a, this.model, solver) ;
             % extracellular signal
             Se = this.diffusion_relaxation_SMT_zeppelin(this.b,this.te,this.DeL,DeR, R2e, solver);
             % Combined signal
@@ -1266,7 +1289,7 @@ classdef gpuMEAxCaliberSMT < handle
                 % force-normalise s to 1 at the reference measurement --
                 % that would erase the compartment mixture's own
                 % relaxation-weighted value AT that point (which
-                % genuinely depends on f/fcsf/R2a/R2e/k2a/r, not just a
+                % genuinely depends on f/fcsf/R2c/R2e/k2a/r, not just a
                 % trivial constant), forcing S0 to absorb BOTH the true
                 % amplitude AND that erased physics into one degenerate,
                 % systematically-biased scale (confirmed empirically:
@@ -1345,7 +1368,7 @@ classdef gpuMEAxCaliberSMT < handle
         %% Utility
         %%%%%%%%%% Compartmental signal
         % restricted stick
-        function S = diffusion_relaxation_SMT_stick(g, delta, Delta,b,te,D0,r,Da, R2a, k2a, model, solver)
+        function S = diffusion_relaxation_SMT_stick(g, delta, Delta,b,te,D0,r,Da, R2c, k2a, model, solver)
 
             if nargin < 12; solver = []; end
 
@@ -1358,11 +1381,11 @@ classdef gpuMEAxCaliberSMT < handle
 
             if strcmpi(solver,'mcmc') 
 
-                S = arrayfun(@diffusion_relaxation_SMT_stick,b,te,C,r,Da, R2a, k2a);
+                S = arrayfun(@diffusion_relaxation_SMT_stick,b,te,C,r,Da, R2c, k2a);
 
             else
     
-                S = sqrt(pi./(4*(b.*Da - C))) .* exp(-C) .* erf(sqrt(b.*Da - C)) .* exp(-te.*( R2a + k2a./r));
+                S = sqrt(pi./(4*(b.*Da - C))) .* exp(-C) .* erf(sqrt(b.*Da - C)) .* exp(-te.*( R2c + k2a./r));
             end
 
         end
@@ -1395,9 +1418,9 @@ classdef gpuMEAxCaliberSMT < handle
         end
 
         % unrestricted stick
-        function S = diffusion_relaxation_SMT_stick_unrestricted(b,te,r,Da, R2a, k2a)
+        function S = diffusion_relaxation_SMT_stick_unrestricted(b,te,r,Da, R2c, k2a)
 
-            S = sqrt(pi./(4*(b.*Da ))) .* erf(sqrt(b.*Da )) .* exp(-te.*( R2a + k2a./r));
+            S = sqrt(pi./(4*(b.*Da ))) .* erf(sqrt(b.*Da )) .* exp(-te.*( R2c + k2a./r));
 
         end
 
@@ -1453,6 +1476,8 @@ classdef gpuMEAxCaliberSMT < handle
         % check and set default fitting algorithm parameters
         function fitting2 = check_set_default(fitting)
 
+            fitting = gpuMEAxCaliberSMT.map_legacy_names(fitting);   % isFitR2a/lambdaR2aPrior (deprecated) -> isFitR2c/lambdaR2cPrior
+
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
 
             % get basic fitting setting check
@@ -1480,10 +1505,10 @@ classdef gpuMEAxCaliberSMT < handle
             % get customised fitting setting check
             if ~isfield(fitting,'start');       fitting2.start      = 'likelihood';     end
             if ~isfield(fitting,'isFitCSF');    fitting2.isFitCSF   = true;             end
-            if ~isfield(fitting,'isFitR2a');    fitting2.isFitR2a   = false;            end
+            if ~isfield(fitting,'isFitR2c');    fitting2.isFitR2c   = false;            end
             if ~isfield(fitting,'isFitk2a');    fitting2.isFitk2a   = false;            end
             if ~isfield(fitting,'isFitS0');     fitting2.isFitS0    = false;            end
-            if ~isfield(fitting,'lambdaR2aPrior'); fitting2.lambdaR2aPrior = 0;         end   % 0 = off (see run_askadam/reg_R2aPrior); norm matches fitting.lossFunction
+            if ~isfield(fitting,'lambdaR2cPrior'); fitting2.lambdaR2cPrior = 0;         end   % 0 = off (see run_askadam/reg_R2cPrior); norm matches fitting.lossFunction
 
             % fitting.start='multistart' options (see fit_multistart_sweep).
             % sweepMin/sweepMax are NOT defaulted here (this is a Static
@@ -1492,6 +1517,55 @@ classdef gpuMEAxCaliberSMT < handle
             if ~isfield(fitting,'sweepParam');  fitting2.sweepParam = 'r';       end
             if ~isfield(fitting,'sweepN');      fitting2.sweepN     = 4;         end
 
+        end
+
+        %%%%% Backward compatibility: R2a -> R2c rename (30 September 2026) %%%%%
+        % The intrinsic axonal R2 parameter was called 'R2a' (options isFitR2a, lambdaR2aPrior) and its nominal
+        % value property 'R2c'. They are now 'R2c' (isFitR2c, lambdaR2cPrior) and 'R2c0'. Old input names are
+        % still accepted, with a one-time warning per name (warning id gpuMEAxCaliberSMT:renamed); outputs use
+        % the new names only.
+
+        % fitting options: isFitR2a, lambdaR2aPrior, and 'R2a' in sweepParam/regmap/prior parameter lists
+        function fitting = map_legacy_names(fitting)
+            if ~isstruct(fitting); return; end
+            old = {'isFitR2a','lambdaR2aPrior'}; new = {'isFitR2c','lambdaR2cPrior'};
+            for k = 1:numel(old)
+                if isfield(fitting, old{k})
+                    if ~isfield(fitting, new{k}); fitting.(new{k}) = fitting.(old{k}); end
+                    fitting = rmfield(fitting, old{k});
+                    gpuMEAxCaliberSMT.warn_renamed(['fitting.' old{k}], ['fitting.' new{k}]);
+                end
+            end
+            if isfield(fitting,'sweepParam') && strcmp(fitting.sweepParam,'R2a')
+                fitting.sweepParam = 'R2c'; gpuMEAxCaliberSMT.warn_renamed('parameter ''R2a''', '''R2c''');
+            end
+            if isfield(fitting,'regmap') && any(strcmp(cellstr(fitting.regmap),'R2a'))
+                fitting.regmap = strrep(cellstr(fitting.regmap),'R2a','R2c'); gpuMEAxCaliberSMT.warn_renamed('parameter ''R2a''', '''R2c''');
+            end
+            if isfield(fitting,'prior') && isstruct(fitting.prior) && isfield(fitting.prior,'hierarchical') && ...
+                    isfield(fitting.prior.hierarchical,'params') && any(strcmp(fitting.prior.hierarchical.params,'R2a'))
+                fitting.prior.hierarchical.params = strrep(fitting.prior.hierarchical.params,'R2a','R2c');
+                gpuMEAxCaliberSMT.warn_renamed('parameter ''R2a''', '''R2c''');
+            end
+        end
+
+        % starting points: pars0.R2a -> pars0.R2c
+        function pars0 = map_legacy_pars(pars0)
+            if isstruct(pars0) && isfield(pars0,'R2a')
+                if ~isfield(pars0,'R2c'); pars0.R2c = pars0.R2a; end
+                pars0 = rmfield(pars0,'R2a');
+                gpuMEAxCaliberSMT.warn_renamed('pars0.R2a', 'pars0.R2c');
+            end
+        end
+
+        % one-time (per old name and MATLAB session) deprecation warning
+        function warn_renamed(oldName, newName)
+            persistent warned
+            if isempty(warned); warned = {}; end
+            if any(strcmp(warned, oldName)); return; end
+            warned{end+1} = oldName;
+            warning('gpuMEAxCaliberSMT:renamed', ['gpuMEAxCaliberSMT: %s is deprecated, use %s (the intrinsic axonal R2 ' ...
+                    'parameter R2a is now R2c, and its nominal value R2c is now R2c0). Outputs use R2c.'], oldName, newName);
         end
     
     end
