@@ -267,12 +267,27 @@ Rules:
 * Every distinct label value **inside the mask** is one group, including ``0``: a voxel with label 0 inside the mask belongs to the group "0" (it is not ignored). Remove unwanted voxels from the mask instead. Labels must be integer-valued and finite inside the mask; values outside the mask are never read.
 * Groups are in ascending order of the label value. ``out.hyper.labels`` lists the label value of each group, so group ``k`` (column ``k`` of ``out.hyper.mean.mu``, page ``k`` of ``.Sigma``) belongs to the label ``out.hyper.labels(k)``. With ``fixed = true``, give ``.mu`` (``[d,K]``) and ``.Sigma`` (``[d,d,K]``) in this order; ``.labelValues`` fixes the list of groups explicitly (strictly increasing).
 * The number of groups is implied by the labels; do not set ``K`` (an error if it differs). There are no group weights and no ``membership`` output: the group of every voxel is known.
-* Both hyperpriors are allowed. ``'jeffreys_half'`` needs more than :math:`2d-1` voxels in every group (:math:`d` = number of hierarchical parameters); use ``'niw'`` (the default, proper for any group size) for small groups. Not with ``distribution = 't'``.
+* Both hyperpriors are allowed. ``'jeffreys_half'`` needs more than :math:`2d-1` voxels in every group (:math:`d` = number of hierarchical parameters); use ``'niw'`` (the default, proper for any group size) for small groups.
+* With ``distribution = 't'`` every group gets a Student-t instead of a Normal, see `Labels with the Student-t prior`_.
 * With the spatial prior (two-stage), stage 1 learns :math:`(\mu_k, \Sigma_k)` for every label and stage 2 fixes them. The default MRF weight uses the pooled covariance of all groups (each weighted by its number of voxels), so there is one smoothing strength per parameter across the whole image.
 * A small group (a few tens of voxels) gets a correspondingly uncertain population; check ``out.hyper.rhat`` and ``out.hyper.groupSize``. With ``subsetFraction < 1``, stage 1 samples each group separately and keeps at least 10 voxels of every group.
 * ``extraData.priorLabels`` needs ``fitting.prior.hierarchical`` and ``fitting.mcmcClass = 'mcmc_bayes'`` (otherwise it is ignored with the warning ``mcmc_bayes:priorLabelsUnused``). With direct calls of ``mcmc_bayes``, give the map (spatial size of the mask, or one value per masked voxel) in ``prior.hierarchical.labels``.
 
 Labels versus a learned mixture: a learned ``K = 2`` mixture decides the groups from the data and can be multimodal. In an in vivo multi-echo AxCaliberSMT slab, different chains of a learned ``K = 2`` prior split the voxels differently (CSF versus tissue in some chains, grey versus white matter in others), so the population prior did not converge. Fixed labels cannot switch in this way; the price is that the segmentation must be right. For a small atypical minority without a segmentation, the Student-t prior is the alternative.
+
+Labels with the Student-t prior
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``labels`` and ``distribution = 't'`` combine: every label group gets its own Student-t population, :math:`u_i \sim t_\nu(\mu_k, \Sigma_k)`, with one ``nu`` for all groups.
+
+.. code-block:: matlab
+
+    fitting.prior.hierarchical = struct('params', {{'r'}}, 'distribution', 't', 'nu', 2);
+    extraData.priorLabels      = labels;   % e.g. tract labels inside white matter
+
+Use it when the segmentation gives the systematic differences (each tract its own centre) but a voxel can still be atypical *within* its group, for example an unlabelled lesion inside a labelled tract. Under the labelled Normal prior such a voxel is pulled towards its group, more strongly the narrower the group; under the labelled Student-t it can sit away from it, and ``out.hyper.lambda`` flags it (small :math:`\lambda_i`, computed against the voxel's own group).
+
+The sampler is the Student-t one applied per group: after every sweep each voxel's scale weight :math:`\lambda_i` is drawn against its own group, and each :math:`(\mu_k, \Sigma_k)` is updated from the :math:`\lambda`-weighted statistics of its voxels. Fixed mode and stage 2 of the two-stage scheme use the Student-t density of the voxel's group directly. All label rules above apply. A learned mixture (``K > 1`` without labels) with ``'t'`` remains unsupported.
 
 Spatial prior (BSP + MRF)
 -------------------------

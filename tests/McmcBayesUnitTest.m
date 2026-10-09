@@ -197,6 +197,18 @@ classdef McmcBayesUnitTest < matlab.unittest.TestCase
     %     (isequaln), labels not rescaled, labelValues on the mask, round-robin filler outside, slicing; errors/warning
     %   wrapper (gpuR2starMapping, extraData.priorLabels, fixed tight per-label priors, 1 and 2 segments with one label
     %     absent from segment 2): mean R2star per label == its prior value within 2 s^-1
+    %   Phase 9e (fixed labels + Student-t, prior.hierarchical.labels with distribution 't'):
+    %   option: accepted (K from the labels, nu), a learned mixture with 't' still an error, settings (own-group mhPrior)
+    %   hyper_suffstats_groups_weighted vs direct weighted loops (single input, GPU if available, RelTol 1e-10), lam = 1
+    %     == hyper_suffstats_groups, one group == hyper_suffstats_weighted, empty group zero; t_mahalanobis_labels vs a
+    %     per-voxel loop (RelTol 1e-12); logprior_hier with labels: lam .* own-group Normal, collapsed own-group t vs the
+    %     direct formula (AbsTol 1e-10)
+    %   GPU runs (mixGrid, labels 0/7, checkCache): free niw joint, free jeffreys_half componentwise, fixed, fixed + MRF
+    %     (subsetForward on/off): caches <= 1e-5, inactive voxels never move, outputs (labels, distribution, lambda map);
+    %     fixed mode: lambda == mean of (nu+d)/(nu+delta to the own group) over kept samples (1e-6); two-stage: stage 2
+    %     fixed t with the labels, W from the pooled covariance; outliers inside group 1: lambda of the outliers < 0.5
+    %     and of the rest > 0.7, group-1 mean closer to the truth than under the labelled Normal prior; one label:
+    %     group mean within 0.05 of the K = 1 't' run (same seed)
     %
     % Kwok-Shing Chan @ MGH
 
@@ -2610,7 +2622,13 @@ classdef McmcBayesUnitTest < matlab.unittest.TestCase
             testCase.verifyEqual({h0.labels, h0.labelValues, h0.groupSize, h0.stage1RhatMax}, {[], [], [], 1.1});
             id = 'mcmc_bayes:hierarchicalLabels';
             testCase.verifyError(@() setup(struct('labels', lab, 'K', 2)), id);             % K conflict
-            testCase.verifyError(@() setup(struct('labels', lab, 'distribution', 't')), id);
+            h = setup(struct('labels', lab, 'distribution', 't', 'nu', 2));                  % Phase 9e: one t per group
+            testCase.verifyEqual({h.K, h.distribution, h.nu, h.groupSize}, {3, 't', 2, [5; 6; 1]});
+            testCase.verifyError(@() setup(struct('distribution', 't', 'K', 2)), 'mcmc_bayes:hierarchicalStudentT');   % learned mixture
+            s = mcmc_bayes.prior_settings(setup(struct('labels', lab, 'distribution', 't', 'fixed', true, 'mu', [0 1 2; 0 -1 1], ...
+                                                       'Sigma', cat(3, eye(2), 2*eye(2), eye(2)))), []);
+            testCase.verifyEqual({s.hierarchical.distribution, s.hierarchical.labels}, {'t', [0 1 5]});
+            testCase.verifyTrue(contains(s.hierarchical.mhPrior, 'own group') && contains(s.hierarchical.mhPrior, 'collapsed'));
             testCase.verifyError(@() setup(struct('labels', lab, 'pi', [0.2 0.3 0.5])), id);
             testCase.verifyError(@() setup(struct('labelValues', [0 1])), id);              % labelValues without labels
             testCase.verifyError(@() setup(struct('labels', [0 1.5])), id);
@@ -2687,6 +2705,126 @@ classdef McmcBayesUnitTest < matlab.unittest.TestCase
                 lg = double(gather(mcmc_bayes.logprior_labels(gpuArray(single(u)), muG, PG, gpuArray(z))));
                 testCase.verifyLessThanOrEqual(max(abs(lg - ref) ./ max(1, abs(ref))), 1e-5);
             end
+        end
+
+        function testLabelsStudentTStatistics(testCase)
+            % Phase 9e helpers: per-group lambda-weighted statistics, own-group Mahalanobis distance, labelled t log-prior
+            rng(962); d = 2; K = 3; Nv = 40;
+            z   = [1 2 3 randi(K, 1, Nv-3)];
+            u   = randn(d, Nv) + 3*z;
+            lam = 0.2 + rand(1, Nv);
+            us = single(u); zs = z; ls = lam;
+            if canUseGPU; us = gpuArray(us); zs = gpuArray(zs); ls = gpuArray(ls); end
+            [n, ub, S, w] = mcmc_bayes.hyper_suffstats_groups_weighted(us, zs, K, ls);
+            for k = 1:K
+                uk = double(single(u(:, z == k))); lk = lam(z == k);
+                ubk = (uk * lk.') / sum(lk);
+                testCase.verifyEqual(n(k), size(uk, 2));
+                testCase.verifyEqual(w(k), sum(lk), 'RelTol', 1e-10);
+                testCase.verifyEqual(ub(:,k), ubk, 'RelTol', 1e-10);
+                testCase.verifyEqual(S(:,:,k), ((uk - ubk) .* lk) * (uk - ubk).', 'RelTol', 1e-10);
+            end
+            % lam = 1: the unweighted group statistics; one group: hyper_suffstats_weighted; an empty group: zeros
+            [n1, ub1, S1, w1] = mcmc_bayes.hyper_suffstats_groups_weighted(u, z, K, ones(1, Nv));
+            [n0, ub0, S0] = mcmc_bayes.hyper_suffstats_groups(u, z, K);
+            testCase.verifyEqual({n1, w1}, {n0, n0});
+            testCase.verifyEqual(ub1, ub0, 'RelTol', 1e-12); testCase.verifyEqual(S1, S0, 'RelTol', 1e-12);
+            [~, ubA, SA, wA] = mcmc_bayes.hyper_suffstats_groups_weighted(u, ones(1, Nv), 1, lam);
+            [ubB, SB, wB] = mcmc_bayes.hyper_suffstats_weighted(u, lam);
+            testCase.verifyEqual(ubA, ubB, 'RelTol', 1e-12); testCase.verifyEqual(SA, SB, 'RelTol', 1e-12); testCase.verifyEqual(wA, wB, 'RelTol', 1e-12);
+            [nE, ubE, SE, wE] = mcmc_bayes.hyper_suffstats_groups_weighted(u, z, K + 1, lam);
+            testCase.verifyEqual({nE(K+1), wE(K+1), ubE(:,K+1), SE(:,:,K+1)}, {0, 0, [0; 0], zeros(2)});
+            % own-group Mahalanobis distance and the labelled t log-prior (free: lam .* Normal; fixed: collapsed t)
+            M = [0 3 6; 1 4 7]; Sg = cat(3, eye(2), [0.5 0.1; 0.1 0.3], 2*eye(2)); P = zeros(2,2,3);
+            for k = 1:K; P(:,:,k) = inv(Sg(:,:,k)); end
+            del = zeros(1, Nv);
+            for i = 1:Nv; r = u(:,i) - M(:,z(i)); del(i) = r.'*P(:,:,z(i))*r; end
+            testCase.verifyEqual(mcmc_bayes.t_mahalanobis_labels(u, M, Sg, z), del, 'RelTol', 1e-12);
+            testCase.verifyEqual(mcmc_bayes.t_mahalanobis_labels(u, M(:,1), Sg(:,:,1), []), mcmc_bayes.t_mahalanobis(u, M(:,1), Sg(:,:,1)));
+            nu = 3;
+            testCase.verifyEqual(mcmc_bayes.logprior_hier(u, [], M, P, lam, nu, z), -lam .* del / 2, 'AbsTol', 1e-10);
+            testCase.verifyEqual(mcmc_bayes.logprior_hier(u, [], M, P, [], nu, z), -(nu+d)/2 * log1p(del/nu), 'AbsTol', 1e-10);
+            testCase.verifyEqual(mcmc_bayes.logprior_hier(u, [], M, P, [], [], z), -del/2, 'AbsTol', 1e-10);     % Phase 9c unchanged
+        end
+
+        function testLabelsStudentTRunsOutputs(testCase)
+            % Phase 9e GPU runs: labels 0/7 with distribution 't' (free niw/jeffreys_half, fixed, fixed + MRF), caches,
+            % outputs, lambda map, two-stage; outliers inside a labelled group; one label vs the K = 1 t prior
+            gacelletest.assumeGPU(testCase);
+            [yy, mask, x0, f, fwd, muT, labT] = McmcBayesUnitTest.mixGrid();
+            L = NaN(size(mask)); L(mask) = 7*(labT == 2);
+            nk = [nnz(labT == 1); nnz(labT == 2)]; Nv = nnz(mask);
+            f.checkCache = true; f.repetition = 2; f.overdisp = 0.01; f.adaptStepSize = true; f.adaptInterval = 20;
+            Ns = numel(f.burnin+1:f.thinning:f.iteration);
+            SigT = cat(3, 0.04*eye(2), 0.04*eye(2)); nu = 3;
+            hFix = struct('labels', L, 'distribution', 't', 'nu', nu, 'fixed', true, 'mu', muT, 'Sigma', SigT);
+            cfgs = {{'joint', struct('hierarchical', struct('labels', L, 'distribution', 't', 'nu', nu))}, ...
+                    {'componentwise', struct('hierarchical', struct('labels', L, 'distribution', 't', 'nu', nu, 'hyperprior', 'jeffreys_half'))}, ...
+                    {'joint', struct('hierarchical', hFix)}, ...
+                    {'componentwise', struct('hierarchical', hFix, 'mrf', struct('potential', 'l1', 'subsetForward', true))}, ...
+                    {'joint', struct('hierarchical', hFix, 'mrf', struct('potential', 'huber', 'subsetForward', false))}};
+            for k = 1:numel(cfgs)
+                g = f; g.updateScheme = cfgs{k}{1}; g.prior = cfgs{k}{2};
+                rng(190 + k); parallel.gpu.rng(190 + k);
+                out = mcmc_bayes().optimisation(yy, mask, [], x0, g, fwd);
+                cc  = out.diagnostics.cacheCheck;
+                testCase.verifyEqual(cc.Ncheck, g.iteration*g.repetition);
+                testCase.verifyLessThanOrEqual(max([cc.loglik cc.logprior cc.logjac]), 1e-5, sprintf('cfg %d', k));
+                if isfield(cc, 'inactiveMoved'); testCase.verifyEqual(cc.inactiveMoved, 0, sprintf('cfg %d', k)); end
+                H = out.hyper;
+                testCase.verifyEqual({H.K, H.labels, H.groupSize, H.distribution, H.nu}, {2, [0 7], nk, 't', nu});
+                testCase.verifyEqual(size(H.lambda), size(mask));
+                testCase.verifyTrue(all(H.lambda(mask) > 0 & isfinite(H.lambda(mask))) && all(H.lambda(~mask) == 0));
+                testCase.verifyEqual(out.settings.prior.hierarchical.distribution, 't');
+                testCase.verifyEqual(out.settings.prior.hierarchical.labels, [0 7]);
+                if k <= 2
+                    testCase.verifyEqual(size(H.posterior.mu), [2 2 Ns 2]);
+                    testCase.verifyLessThanOrEqual(max(abs(H.mean.mu - muT), [], 'all'), 0.3);
+                    testCase.verifyTrue(isfield(out.settings.prior.hierarchical, 'lambdaStep'));
+                else
+                    U   = [reshape(double(out.posterior.u1), 1, []); reshape(double(out.posterior.u2), 1, [])];
+                    zz  = repmat(labT, 1, Ns*g.repetition);
+                    ref = mean(reshape(mcmc_bayes.t_lambda_mean(mcmc_bayes.t_mahalanobis_labels(U, muT, SigT, zz), nu, 2), Nv, []), 2);
+                    testCase.verifyEqual(H.lambda(mask), ref, 'AbsTol', 1e-6);
+                    testCase.verifyEqual(H.mean.mu, muT); testCase.verifyEqual(H.mean.Sigma, SigT);
+                end
+                if k == 4; testCase.verifyTrue(out.settings.mrf.subsetForward.used); end
+            end
+            % two-stage through the optimisation dispatch: stage 2 is the fixed labelled t with the stage-1 means
+            g = f; g.checkCache = false;
+            g.prior = struct('hierarchical', struct('labels', L, 'distribution', 't', 'nu', nu, 'stage1RhatMax', Inf), ...
+                             'mrf', struct('potential', 'huber', 'tau', 2));
+            rng(197); parallel.gpu.rng(197);
+            out = mcmc_bayes().optimisation(yy, mask, [], x0, g, fwd);
+            eb  = out.settings.empiricalBayes;
+            testCase.verifyEqual({out.stage1.hyper.distribution, out.hyper.distribution, out.hyper.labels}, {'t', 't', [0 7]});
+            testCase.verifyTrue(out.hyper.fixed);
+            testCase.verifyEqual(out.hyper.mean.mu, eb.muHat); testCase.verifyEqual(out.hyper.mean.Sigma, eb.SigmaHat);
+            V = mcmc_bayes.mixture_marginal_cov(eb.muHat, eb.SigmaHat, nk/sum(nk));
+            testCase.verifyEqual(out.settings.mrf.W, 1./sqrt(diag(V)), 'RelTol', 1e-12);
+            % outliers inside labelled group 1: flagged by lambda, and the group-1 centre is pulled less than under the
+            % labelled Normal prior
+            [yo, x0o, iOut] = McmcBayesUnitTest.mixGridOutliers(6, [1.5; -2]);
+            g = f; g.checkCache = false; g.iteration = 600; g.burnin = 200;
+            g.prior = struct('hierarchical', struct('labels', L, 'distribution', 't', 'nu', 2));
+            rng(198); parallel.gpu.rng(198);
+            oT = mcmc_bayes().optimisation(yo, mask, [], x0o, g, fwd);
+            g.prior = struct('hierarchical', struct('labels', L));
+            rng(198); parallel.gpu.rng(198);
+            oN = mcmc_bayes().optimisation(yo, mask, [], x0o, g, fwd);
+            lamV = oT.hyper.lambda(mask); typ = labT == 1; typ(iOut) = false;
+            testCase.verifyLessThan(median(lamV(iOut)), 0.5);
+            testCase.verifyGreaterThan(median(lamV(typ)), 0.7);
+            testCase.verifyLessThan(norm(oT.hyper.mean.mu(:,1) - muT(:,1)), norm(oN.hyper.mean.mu(:,1) - muT(:,1)));
+            % one label: the labelled t is the K = 1 t prior (same seed; the initial Sigma differs only in rounding)
+            g = f; g.checkCache = false; g.repetition = 1;
+            g.prior = struct('hierarchical', struct('labels', ones(size(mask)), 'distribution', 't', 'nu', nu));
+            rng(199); parallel.gpu.rng(199);
+            o1 = mcmc_bayes().optimisation(yy, mask, [], x0, g, fwd);
+            g.prior = struct('hierarchical', struct('distribution', 't', 'nu', nu));
+            rng(199); parallel.gpu.rng(199);
+            o2 = mcmc_bayes().optimisation(yy, mask, [], x0, g, fwd);
+            testCase.verifyLessThanOrEqual(max(abs(o1.hyper.mean.mu(:) - o2.hyper.mean.mu(:))), 0.05);
         end
 
         function testStage1Safeguard(testCase)
@@ -3261,6 +3399,23 @@ classdef McmcBayesUnitTest < matlab.unittest.TestCase
             x0.u1 = zeros(dims); x0.u2 = zeros(dims);
             x0.u1(mask) = u(1,:) + 0.1*randn(1, Nv); x0.u2(mask) = u(2,:) + 0.1*randn(1, Nv);
             fwd  = @(p) McmcBayesUnitTest.linGaussFwd(p, A);
+        end
+
+        % mixGrid data with nOut voxels of group 1 moved to uOut (Phase 9e outlier test): the same grid, mask, labels
+        % and forward matrix as mixGrid; returns the data, a start at the true u (+ noise) and the outlier indices
+        function [yy, x0, iOut] = mixGridOutliers(nOut, uOut)
+            rng(750); dims = [6 5 3]; m = 5; s = 0.3; d = 2;
+            mask = rand(dims) > 0.2; Nv = nnz(mask);
+            A    = randn(m, d);
+            labT = 1 + (rand(1, Nv) > 0.6);
+            muT  = [-1 2; 0 1];
+            u    = muT(:, labT) + 0.2*randn(d, Nv);
+            iOut = find(labT == 1, nOut);
+            u(:, iOut) = uOut + 0.2*randn(d, nOut);
+            y    = zeros(numel(mask), m); y(mask(:), :) = (A*u + s*randn(m, Nv)).';
+            yy   = reshape(y, [dims m]);
+            x0.u1 = zeros(dims); x0.u2 = zeros(dims);
+            x0.u1(mask) = u(1,:) + 0.1*randn(1, Nv); x0.u2(mask) = u(2,:) + 0.1*randn(1, Nv);
         end
 
         % exact posterior quantiles [Nv, numel(qs)] of the 1D linear Gaussian model y = a u + e, e ~ N(0, s^2 I),

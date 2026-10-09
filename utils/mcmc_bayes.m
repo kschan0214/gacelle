@@ -67,16 +67,18 @@ classdef mcmc_bayes < mcmc
 %           .pi             : []            fixed group weights [K,1] (fixed = true and K > 1; then .mu is
 %                                           [d,K] and .Sigma is [d,d,K])
 %           .distribution   : 'normal'      'normal' | 't' (Phase 9b): multivariate Student-t population prior
-%                                           t_nu(mu, Sigma) with scale matrix Sigma; K = 1 only (else error
-%                                           mcmc_bayes:hierarchicalStudentT); both hyperpriors, fixed mode and
-%                                           run_two_stage. See "Phase 9b" below
+%                                           t_nu(mu, Sigma) with scale matrix Sigma; K = 1, or one t per group with
+%                                           fixed .labels (Phase 9e); a learned mixture (K > 1 without labels) is an
+%                                           error (mcmc_bayes:hierarchicalStudentT); both hyperpriors, fixed mode and
+%                                           run_two_stage. See "Phase 9b" and "Phase 9e" below
 %           .nu             : 4             degrees of freedom of 't' (positive finite scalar, fixed, not sampled);
 %                                           only allowed with distribution = 't'
 %           .labels         : []            fixed segmentation labels (Phase 9c): one integer label per voxel, a map
 %                                           with the spatial size of the mask or [1,Nv] after masking. Every distinct
 %                                           value inside the mask (0 included) is one group with its own N(mu_k, Sigma_k);
 %                                           K is implied (error mcmc_bayes:hierarchicalLabels if .K is set to another
-%                                           value); no z-step, no pi; 'normal' only. See "Phase 9c" below. Model
+%                                           value); no z-step, no pi; 'normal', or 't' (Phase 9e). See "Phase 9c"
+%                                           and "Phase 9e" below. Model
 %                                           classes take the map from extraData.priorLabels (take_voxel_maps)
 %           .labelValues    : []            label value of each group, strictly increasing [1,K]; [] -> the sorted
 %                                           distinct labels inside the mask (group k <-> labelValues(k), also the
@@ -598,7 +600,8 @@ classdef mcmc_bayes < mcmc
 %   Scale mixture (exact, used by the free mode): with lambda_i ~ Gamma(nu/2, rate nu/2) (mean 1),
 %       u_i | lambda_i, mu, Sigma ~ N(mu, Sigma/lambda_i),   int N(u | mu, Sigma/lambda) Gamma(lambda) dlambda = t_nu(u | mu, Sigma),
 %   so the augmented posterior p(u, lambda, mu, Sigma | y) has the t-prior posterior as its (u, mu, Sigma)
-%   marginal. K > 1 with 't' is an error (mcmc_bayes:hierarchicalStudentT).
+%   marginal. A learned mixture (K > 1) with 't' is an error (mcmc_bayes:hierarchicalStudentT); fixed labels with 't'
+%   are Phase 9e.
 % One sweep (free mode), a Gibbs sampler over the blocks u, lambda, theta = (mu, Sigma):
 %   1. MH block on u | lambda, theta: unchanged except the prior term, which is the conditional Normal
 %          lp_i = -lambda_i (u_i-mu)' Sigma^-1 (u_i-mu)/2   (logprior_hier; the |Sigma/lambda_i| factor
@@ -664,7 +667,7 @@ classdef mcmc_bayes < mcmc
 %   labels inside the mask of this call) defines the groups: group k <-> labelValues(k), the order of a fixed .mu [d,K]
 %   / .Sigma [d,d,K] and of out.hyper; every label inside the mask must be one of them. K = numel(labelValues); .K may
 %   be omitted or equal K. Labels must be finite and integer-valued inside the mask (any class); they are never
-%   rescaled. Not with distribution 't' or .pi (error mcmc_bayes:hierarchicalLabels).
+%   rescaled. Not with .pi (error mcmc_bayes:hierarchicalLabels); with distribution 't' see Phase 9e.
 % One sweep (free mode): the MH block on u | theta with the group prior term above (all update paths unchanged), then
 %   per group k in order: n_k, ubar_k, S_k of the voxels with label k (hyper_suffstats_groups with the fixed labels,
 %   GPU double) and the Phase 3 conjugate draw of (mu_k, Sigma_k) (gibbs_hyper, host rng), then the log-prior cache.
@@ -707,6 +710,32 @@ classdef mcmc_bayes < mcmc
 %   no R-hat: warning mcmc_bayes:stage1NoRhat and stage 2 runs. stage1RhatMax = Inf disables the check. The output of a
 %   run that passes is unchanged.
 %
+% Phase 9e (fixed segmentation labels + Student-t population prior: labels with distribution = 't')
+% --------------------------------------------------------------------------------------------------
+% Target. Phase 9c with the Normal of every group replaced by the Phase 9b multivariate t, one common nu:
+%       u_i | g_i = k ~ t_nu(mu_k, Sigma_k)   (scale mixture: u_i | g_i = k, lambda_i ~ N(mu_k, Sigma_k/lambda_i),
+%                                              lambda_i ~ Gamma(nu/2, rate nu/2)),
+%   (mu_k, Sigma_k) independent with the same resolved NIW hyperprior for every group (as Phase 9c). A labelled group
+%   (e.g. a tract) gets its own centre, and a voxel that is atypical FOR ITS OWN GROUP (e.g. an unlabelled lesion inside
+%   a tract) can still sit away from it through the heavy tail (lambda_i << 1). Nothing else changes: no z-step, no pi.
+% One sweep (free mode): the Phase 9b sweep with every population quantity taken from the voxel's own group:
+%   1. MH block on u | lambda, theta: prior term -lambda_i (u_i - mu_{g_i})' Sigma_{g_i}^-1 (u_i - mu_{g_i}) / 2
+%      (logprior_hier with z and lam).
+%   2. lambda-step: lambda_i | u_i, theta ~ Gamma((nu+d)/2, rate (nu+delta_i)/2), delta_i the squared Mahalanobis
+%      distance to the own group (t_mahalanobis_labels); one GPU randg per voxel (t_lambda_draw), as Phase 9b.
+%   3. theta | u, lambda: per group k in labelValues order, the Phase 9b weighted conjugate draw (gibbs_hyper with
+%      wSum = w_k) from n_k, w_k = sum_{g_i=k} lambda_i and the lambda-weighted ubar_k, S_k of the voxels with label k
+%      (hyper_suffstats_groups_weighted); exact Gibbs, the groups are conditionally independent given u, lambda.
+%   4. the log-prior cache. Initialisation of every repetition: the Phase 9c per-group rule and lambda_i = 1.
+%   With lambda = 1 the theta step is Phase 9c's arithmetic; with one label it is the Phase 9b sweep.
+% Fixed mode (fixed = true, .mu [d,K], .Sigma [d,d,K] in labelValues order; also stage 2 of run_two_stage, which passes
+%   distribution, nu and the labels on): the collapsed t of the voxel's own group,
+%   lp_i = -(nu+d)/2 log(1 + delta_i/nu); no lambda; voxels conditionally independent (may be segmented).
+% MRF weights (two-stage stage 2): as Phase 9c (pooled covariance of the labelled population) built from the SCALE
+%   matrices Sigma_k, as Phase 9b.
+% Output: the Phase 9c fields (K, labels, groupSize, per-group posterior/mean/rhat) plus the Phase 9b ones
+%   (distribution = 't', nu, lambdaMean [Nv,1]: Rao-Blackwellised E[lambda_i | y] with delta_i to the own group).
+%
 % Date created: 26 September 2026
 % Date modified: 26 September 2026 (Phase 1: transforms, update schemes, adaptation, overdisp, diagnostics)
 % Date modified: 26 September 2026 (Phase 2: marginal likelihoods, S0Param injection, nuisance recovery)
@@ -720,6 +749,7 @@ classdef mcmc_bayes < mcmc
 % Date modified: 29 September 2026 (Phase 9a: 'rician' and 'gaussian_ricianmean' likelihoods, ricianNav/ricianSigma)
 % Date modified: 29 September 2026 (Phase 9b: Student-t population prior, prior.hierarchical.distribution/nu)
 % Date modified: 29 September 2026 (Phase 9c: fixed segmentation labels, extraData.priorLabels, two-stage safeguard)
+% Date modified: 9 October 2026 (Phase 9e: fixed segmentation labels with the Student-t population prior)
 %
 
     methods
@@ -1440,6 +1470,8 @@ classdef mcmc_bayes < mcmc
                     mu = hier.mu; Sigma = hier.Sigma;
                 end
                 [muG, PG]   = this.groups_to_gpu(mu, Sigma);
+                % labels + Student-t (Phase 9e): free mode starts at lambda_i = 1, fixed mode uses the collapsed t per group
+                if isT && isGibbs; tLam = ones(1, Nv, 'gpuArray'); end
                 lpCurr      = this.logprior_hier(uCurr(hIdx,:), lpC, muG, PG, tLam, tNu, zLab);
             elseif isMix
                 % mixture (Phase 7): free mode from k-means on the current u, fixed mode from the user values
@@ -1748,9 +1780,19 @@ classdef mcmc_bayes < mcmc
                     % fixed labels (Phase 9c): per group, the conjugate draw from the voxels with that label
                     % (groups conditionally independent given u), then the group log-prior cache
                     uH          = uCurr(hIdx,:);
+                    if isT
+                        % labels + Student-t (Phase 9e): lambda | u, theta against each voxel's own group (one GPU randg
+                        % per voxel), then per group the Phase 9b weighted draw from the voxels with that label
+                        tLam    = this.t_lambda_draw(this.t_mahalanobis_labels(uH, mu, Sigma, zLab), tNu, d);
+                        [nk, ubarK, SK, wK] = this.hyper_suffstats_groups_weighted(uH, zLab, Klab, tLam);
+                        for kk = 1:Klab
+                            [mu(:,kk), Sigma(:,:,kk)] = this.gibbs_hyper(ubarK(:,kk), SK(:,:,kk), nk(kk), mu(:,kk), Sigma(:,:,kk), hp, wK(kk));
+                        end
+                    else
                     [nk, ubarK, SK] = this.hyper_suffstats_groups(uH, zLab, Klab);
                     for kk = 1:Klab
                         [mu(:,kk), Sigma(:,:,kk)] = this.gibbs_hyper(ubarK(:,kk), SK(:,:,kk), nk(kk), mu(:,kk), Sigma(:,:,kk), hp);
+                    end
                     end
                     [muG, PG]   = this.groups_to_gpu(mu, Sigma);
                     lpCurr      = this.logprior_hier(uH, lpC, muG, PG, tLam, tNu, zLab);
@@ -1867,7 +1909,7 @@ classdef mcmc_bayes < mcmc
                         memCount = memCount + Rk(ord,:);
                     elseif isGibbs; muPost(:,counter,ii) = mu; SigmaPost(:,:,counter,ii) = Sigma; end
                     % Student-t: Rao-Blackwellised E[lambda_i | u_i, mu, Sigma] of this kept state
-                    if isT; lamSum = lamSum + this.t_lambda_mean(this.t_mahalanobis(uCurr(hIdx,:), mu, Sigma), tNu, d); end
+                    if isT; lamSum = lamSum + this.t_lambda_mean(this.t_mahalanobis_labels(uCurr(hIdx,:), mu, Sigma, zLab), tNu, d); end
                 end
 
                 % display message at 1000 iteration and every 10000 iteration
@@ -1904,7 +1946,7 @@ classdef mcmc_bayes < mcmc
                 Rk      = this.mixture_responsibilities(uCurr(hIdx,:), mixD);
                 memLast = memLast + Rk(ord,:);
             elseif isHier && isGibbs; muLast(:,ii) = mu; SigmaLast(:,:,ii) = Sigma; end
-            if isT; lamLastSum = lamLastSum + this.t_lambda_mean(this.t_mahalanobis(uCurr(hIdx,:), mu, Sigma), tNu, d); end
+            if isT; lamLastSum = lamLastSum + this.t_lambda_mean(this.t_mahalanobis_labels(uCurr(hIdx,:), mu, Sigma, zLab), tNu, d); end
             end
 
             % convert final posterior distribution into structure
@@ -2131,7 +2173,12 @@ classdef mcmc_bayes < mcmc
                 if isstruct(h) && isfield(h,'labels') && ~isempty(h.labels)
                     nG = numel(field_or_default(h, 'labelValues', []));
                     if nG == 0; nG = numel(unique(h.labels(:))); end
-                    disp(['Prior             : hierarchical Normal per fixed label group on u, ', num2str(nG), ' group(s), fixed = ', ...
+                    if isfield(h,'distribution') && strcmpi(h.distribution, 't')     % labels + Student-t (Phase 9e)
+                        dName = ['Student-t (nu = ', num2str(field_or_default(h,'nu',4)), ')'];
+                    else
+                        dName = 'Normal';
+                    end
+                    disp(['Prior             : hierarchical ', dName, ' per fixed label group on u, ', num2str(nG), ' group(s), fixed = ', ...
                           num2str(isfield(h,'fixed') && ~isempty(h.fixed) && logical(h.fixed))]);
                 elseif isstruct(h) && isfield(h,'distribution') && strcmpi(h.distribution, 't')
                     disp(['Prior             : hierarchical Student-t on u, nu = ', num2str(field_or_default(h,'nu',4)), ...
@@ -2995,10 +3042,6 @@ classdef mcmc_bayes < mcmc
                     error('mcmc_bayes:hierarchicalLabels', ...
                         'mcmc_bayes: prior.hierarchical.pi is not used with labels (the group of every voxel is known; there are no group weights).');
                 end
-                if isfield(h, 'distribution') && ~isempty(h.distribution) && strcmpi(char(string(h.distribution)), 't')
-                    error('mcmc_bayes:hierarchicalLabels', ...
-                        'mcmc_bayes: prior.hierarchical.labels supports distribution ''normal'' only (the Student-t prior is K = 1).');
-                end
             end
             rhatMax = mcmc_bayes.check_stage1_rhat_max(field_or_default(h, 'stage1RhatMax', 1.1));
             alpha   = field_or_default(h, 'alpha', 1);
@@ -3037,10 +3080,12 @@ classdef mcmc_bayes < mcmc
                     error('mcmc_bayes:hierarchicalStudentT', 'mcmc_bayes: prior.hierarchical.nu must be a positive finite scalar (degrees of freedom of the t prior).');
                 end
                 nuT = double(nuT);
-                if K > 1
+                if K > 1 && ~isLab
+                    % fixed labels with 't' (Phase 9e) are allowed: one t per label group; a learned mixture is not
                     error('mcmc_bayes:hierarchicalStudentT', ...
-                        ['mcmc_bayes: prior.hierarchical.distribution = ''t'' supports K = 1 only (got K = %d). Use either the ' ...
-                         'Student-t prior (K = 1) or the Gaussian mixture (distribution ''normal'', K > 1).'], K);
+                        ['mcmc_bayes: prior.hierarchical.distribution = ''t'' supports K = 1 or fixed labels only (got a learned ' ...
+                         'mixture with K = %d). Use the Student-t prior (K = 1, or one per label group with prior.hierarchical.labels) ' ...
+                         'or the Gaussian mixture (distribution ''normal'', K > 1).'], K);
                 end
             elseif ~isempty(nuT)
                 error('mcmc_bayes:hierarchicalStudentT', 'mcmc_bayes: prior.hierarchical.nu is only used with distribution = ''t''.');
@@ -3271,17 +3316,20 @@ classdef mcmc_bayes < mcmc
         %   tNu, lam = []       : collapsed multivariate t (fixed mode, two-stage stage 2):
         %                         -(nu+d)/2 log(1 + (u-mu)' P (u-mu)/nu)
         %   z = [1,N] (Phase 9c): fixed labels, the Normal of each voxel's group (logprior_labels; mu [d,K],
-        %                         P [d,d,K]); z omitted or [] -> the rules above
+        %                         P [d,d,K]); with tNu (Phase 9e) the t rules above applied to the voxel's own
+        %                         group (lam [1,N] of the same voxels, or [] for the collapsed t); z omitted or
+        %                         [] -> the rules above
         function lp = logprior_hier(uH, c, mu, P, lam, tNu, z)
             if nargin >= 7 && ~isempty(z)
-                lp = mcmc_bayes.logprior_labels(uH, mu, P, z);
-                return
+                q = mcmc_bayes.logprior_labels(uH, mu, P, z);      % -delta/2 to the own group
+                if isempty(tNu); lp = q; return; end
+            else
+                if isempty(tNu)
+                    lp = mcmc_bayes.logprior_mix(uH, c, mu, P);
+                    return
+                end
+                q = mcmc_bayes.logprior_normal(uH, mu, P);         % -delta/2
             end
-            if isempty(tNu)
-                lp = mcmc_bayes.logprior_mix(uH, c, mu, P);
-                return
-            end
-            q = mcmc_bayes.logprior_normal(uH, mu, P);             % -delta/2
             if ~isempty(lam)
                 lp = cast(lam, 'like', q) .* q;
             else
@@ -3301,6 +3349,20 @@ classdef mcmc_bayes < mcmc
             if isgpuarray(uH); P = gpuArray(P); mu = gpuArray(mu); end
             r   = double(uH) - mu;
             delta = max(sum(r .* (P*r), 1), 0);
+        end
+
+        % squared Mahalanobis distance of every voxel to its own label group (Phase 9e), [1,Nv] double;
+        % z [1,Nv] group indices, mu [d,K], Sigma [d,d,K]; z = [] -> t_mahalanobis (one population)
+        function delta = t_mahalanobis_labels(uH, mu, Sigma, z)
+            if isempty(z)
+                delta = mcmc_bayes.t_mahalanobis(uH, mu, Sigma);
+                return
+            end
+            delta = zeros(1, size(uH, 2), 'like', double(uH));
+            for k = 1:size(mu, 2)
+                ik = (z == k);
+                if any(ik); delta(ik) = mcmc_bayes.t_mahalanobis(uH(:, ik), mu(:,k), Sigma(:,:,k)); end
+            end
         end
 
         % exact draw lambda_i | u_i, mu, Sigma ~ Gamma((nu+d)/2, rate (nu+delta_i)/2), [1,Nv] double:
@@ -3416,6 +3478,31 @@ classdef mcmc_bayes < mcmc
                 S(:,:,k)    = rc * rc.';
             end
             [n, ubar, S] = gather(n, ubar, S);
+            S       = (S + permute(S, [2 1 3]))/2;
+        end
+
+        % per-group lambda-weighted statistics (Phase 9e; double, on the GPU for gpuArray input), gathered:
+        % n_k [K,1] voxel counts, wSum_k [K,1] = sum_{z_i=k} lam_i, ubar_k [d,K] = sum_{z_i=k} lam_i u_i / wSum_k and
+        % S_k [d,d,K] = sum_{z_i=k} lam_i (u_i-ubar_k)(u_i-ubar_k)'; an empty group has n_k = wSum_k = 0, ubar_k = 0, S_k = 0.
+        % lam = 1 gives hyper_suffstats_groups (with wSum = n)
+        function [n, ubar, S, wSum] = hyper_suffstats_groups_weighted(uH, z, K, lam)
+            ud      = double(uH);
+            d       = size(ud, 1);
+            lam     = double(reshape(lam, 1, []));
+            n       = zeros(K, 1, 'like', ud);
+            wSum    = zeros(K, 1, 'like', ud);
+            ubar    = zeros(d, K, 'like', ud);
+            S       = zeros(d, d, K, 'like', ud);
+            for k = 1:K
+                mk          = double(z == k);                    % [1,Nv]
+                lk          = lam .* mk;
+                n(k)        = sum(mk);
+                wSum(k)     = sum(lk);
+                if wSum(k) > 0; ubar(:,k) = (ud * lk.') ./ wSum(k); end
+                rc          = (ud - ubar(:,k));
+                S(:,:,k)    = (rc .* lk) * rc.';
+            end
+            [n, ubar, S, wSum] = gather(n, ubar, S, wSum);
             S       = (S + permute(S, [2 1 3]))/2;
         end
 
@@ -3804,6 +3891,24 @@ classdef mcmc_bayes < mcmc
                                                     'then mu|Sigma,u,lambda ~ N(ubar_w, Sigma/sum lambda); p(mu) flat, p(Sigma) ∝ |Sigma|^(-1/2)'];
                     end
                     s.hierarchical.init = [s.hierarchical.init, '; lambda_i = 1'];
+                end
+                if isLab
+                    % fixed labels + Student-t (Phase 9e): one t per label group, a common nu
+                    s.hierarchical.space    = ['u_i | g_i = k ~ t_nu(mu_k, Sigma_k) on the transformed parameters, g_i the FIXED label group of ' ...
+                                               'voxel i (group k <-> label value labels(k); Sigma_k the scale matrix; scale mixture u_i | g_i = k, ' ...
+                                               'lambda_i ~ N(mu_k, Sigma_k/lambda_i), lambda_i ~ Gamma(nu/2, rate nu/2)); no log-Jacobian and no ' ...
+                                               'bound rejection for these parameters'];
+                    s.hierarchical.lambda   = ['out.hyper.lambda: Rao-Blackwellised mean over kept samples of E[lambda_i | u_i, mu_g, Sigma_g] = ' ...
+                                               '(nu+d)/(nu+delta_i), delta_i to the voxel''s own group g'];
+                    if hier.fixed
+                        s.hierarchical.mhPrior  = 'collapsed multivariate t of the voxel''s own group: -(nu+d)/2 log(1 + (u-mu_g)''Sigma_g^-1(u-mu_g)/nu)';
+                    else
+                        s.hierarchical.mhPrior  = 'conditional N(u | mu_g, Sigma_g/lambda_i) of the voxel''s own group g: -lambda_i (u-mu_g)''Sigma_g^-1(u-mu_g)/2';
+                        s.hierarchical.lambdaStep = ['after the MH block: lambda_i | u_i, theta ~ Gamma((nu+d)/2, rate (nu+delta_i)/2), ' ...
+                                                     'delta_i = (u_i-mu_g)''Sigma_g^-1(u_i-mu_g) to the own group, one GPU randg per voxel; then theta | u, lambda'];
+                        s.hierarchical.gibbs    = ['after the lambda-step, per label group k: the Phase 9b lambda-weighted draw (' hier.hyperprior ') from the ' ...
+                                                   'voxels with label k (sum lambda and the voxel count of group k; group without voxels: the hyperprior)'];
+                    end
                 end
             end
             s.mrf = [];
@@ -4454,6 +4559,11 @@ classdef mcmc_bayes < mcmc
             H.K             = hyper.K;
             H.labels        = hyper.labels;
             H.groupSize     = hyper.groupSize;
+            % labels + Student-t (Phase 9e) only, so that the labelled Normal output is unchanged
+            if isfield(hyper, 'distribution')
+                H.distribution  = hyper.distribution;
+                H.nu            = hyper.nu;
+            end
             if hyper.fixed
                 H.mean.mu   = hyper.mu;     H.mean.Sigma    = hyper.Sigma;
                 H.median    = H.mean;

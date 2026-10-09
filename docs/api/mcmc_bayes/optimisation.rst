@@ -105,13 +105,13 @@ A structure, or ``true`` for all defaults.
      - fixed group weights ``[K,1]`` (``fixed = true``, ``K > 1``)
    * - ``.distribution``
      - ``'normal'``
-     - population distribution: ``'normal'`` | ``'t'`` (multivariate Student-t with scale matrix ``Sigma``; ``K = 1`` only)
+     - population distribution: ``'normal'`` | ``'t'`` (multivariate Student-t with scale matrix ``Sigma``; ``K = 1``, or one per group with ``.labels``)
    * - ``.nu``
      - ``4``
      - degrees of freedom of ``'t'`` (positive, fixed; only with ``distribution = 't'``)
    * - ``.labels``
      - ``[]``
-     - fixed segmentation labels: an integer map with the spatial size of ``mask`` (or ``[1, Nvoxel]``, mask order). Every distinct value inside the mask (``0`` included) is one group with its own ``N(mu_k, Sigma_k)``, learned from its voxels only (or fixed: ``.mu [d,K]``, ``.Sigma [d,d,K]``); ``K`` is implied (do not set another ``.K``); no ``.pi``, not with ``'t'``; ``'jeffreys_half'`` needs more than ``2d-1`` voxels per group. Model classes fill it from ``extraData.priorLabels`` (not rescaled, sliced per GPU segment)
+     - fixed segmentation labels: an integer map with the spatial size of ``mask`` (or ``[1, Nvoxel]``, mask order). Every distinct value inside the mask (``0`` included) is one group with its own ``N(mu_k, Sigma_k)``, learned from its voxels only (or fixed: ``.mu [d,K]``, ``.Sigma [d,d,K]``); ``K`` is implied (do not set another ``.K``); no ``.pi``; with ``'t'`` one Student-t per group; ``'jeffreys_half'`` needs more than ``2d-1`` voxels per group. Model classes fill it from ``extraData.priorLabels`` (not rescaled, sliced per GPU segment)
    * - ``.labelValues``
      - ``[]``
      - the label value of each group, strictly increasing ``[1,K]``; ``[]`` = the sorted distinct labels inside the mask. Group ``k`` <-> ``labelValues(k)`` (also ``out.hyper.labels``)
@@ -200,9 +200,9 @@ Errors
    * - ``mcmc_bayes:hierarchicalTransform``
      - a hierarchical parameter whose transform does not map to the whole real line
    * - ``mcmc_bayes:hierarchicalStudentT``
-     - ``prior.hierarchical.distribution`` not ``'normal'`` / ``'t'``; ``.nu`` not a positive finite scalar or set without ``'t'``; ``'t'`` with ``K > 1``
+     - ``prior.hierarchical.distribution`` not ``'normal'`` / ``'t'``; ``.nu`` not a positive finite scalar or set without ``'t'``; ``'t'`` with a learned mixture (``K > 1`` without labels)
    * - ``mcmc_bayes:hierarchicalLabels``
-     - ``prior.hierarchical.labels`` not integer-valued and finite inside the mask, of the wrong size, or with a label that is not in ``.labelValues``; ``.labelValues`` not strictly increasing or set without labels; ``.K`` different from the number of groups; with ``.pi`` or ``distribution = 't'``; ``'jeffreys_half'`` with a group of at most ``2d-1`` voxels; (model classes) ``extraData.priorLabels`` without ``fitting.prior.hierarchical``, together with ``prior.hierarchical.labels``, or not of the spatial size of the mask
+     - ``prior.hierarchical.labels`` not integer-valued and finite inside the mask, of the wrong size, or with a label that is not in ``.labelValues``; ``.labelValues`` not strictly increasing or set without labels; ``.K`` different from the number of groups; with ``.pi``; ``'jeffreys_half'`` with a group of at most ``2d-1`` voxels; (model classes) ``extraData.priorLabels`` without ``fitting.prior.hierarchical``, together with ``prior.hierarchical.labels``, or not of the spatial size of the mask
    * - ``mcmc_bayes:hierarchicalLabelsEmpty`` (warning)
      - free labelled prior with a group that has no voxel in this call (only with a user ``.labelValues``): its ``mu_k, Sigma_k`` are drawn from the hyperprior
    * - ``mcmc_bayes:priorLabelsUnused`` (warning)
