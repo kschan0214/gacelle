@@ -61,7 +61,16 @@ fitting             = objGPU.check_set_default(fitting);
 fitting.start       = 'default';
 
 objGPU              = gpuR2starMapping(t);
-out_adam            = objGPU.estimate(y, mask, fitting);
+% fit, and profile wall-clock time and GPU memory with utils.run_and_profile
+[mem, tProf, out_adam] = utils.run_and_profile('out_adam = objGPU.estimate(y, mask, fitting);', 200);  % poll every 200 ms
+
+fprintf('Elapsed time:             %.1f s\n',   tProf.elapsed_s);
+fprintf('Peak GPU memory (total):  %.0f MiB\n', mem.peak_total_MB);
+fprintf('Peak GPU memory (MATLAB): %.0f MiB\n', mem.peak_matlab_MB);
+
+figure; plot(mem.timestamps_s, mem.total_MB, 'DisplayName', 'Total (all processes)'); hold on
+plot(mem.timestamps_s, mem.matlab_MB, 'DisplayName', 'MATLAB only (estimated)');
+xlabel('Time (s)'); ylabel('GPU memory (MiB)'); legend; title('GPU memory profile')
 
 %% plot the estimation results
 figure;
