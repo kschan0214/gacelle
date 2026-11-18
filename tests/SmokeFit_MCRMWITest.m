@@ -26,7 +26,60 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
     methods (Test)
         function testAskadamFitRunsAndIsFinite(testCase)
             gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            objGPU = gpuMCRMWI(te, tr, fa, fixed_params);
 
+            fitting              = [];
+            fitting.solver       = 'askadam';
+            fitting              = objGPU.check_set_default(fitting, y);
+            fitting.start        = 'prior';
+            fitting.iteration    = 30;
+
+            objGPU = gpuMCRMWI(te, tr, fa, fixed_params);
+            out    = objGPU.estimate(y, mask, extraData, fitting);
+
+            testCase.verifyTrue(isfield(out, 'final'));
+            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'R2sIW', 'R2sEW', 'R1IEW', 'kIEWM'}
+                testCase.verifyTrue(isfield(out.final, name{1}));
+                testCase.verifyTrue(all(isfinite(out.final.(name{1})(:))));
+            end
+        end
+
+        function testMCMCComplexFitRunsAndIsFinite(testCase)
+            % MH on complex data with 3 flip angles: dfreqBKG is sampled per flip angle (dfreqBKG1..3) and
+            % returned as dfreqBKG [x,y,z,Nfa] in the metric maps
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            fitting = struct('solver', 'mcmc', 'algorithm', 'MH', 'iteration', 100, 'burnin', 0.1, ...
+                             'metric', {{'mean', 'std'}}, 'start', 'prior');
+            objGPU = gpuMCRMWI(te, tr, fa, fixed_params);
+            out    = objGPU.estimate(y, mask, extraData, fitting);
+            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'R2sIW', 'R2sEW', 'R1IEW', 'kIEWM', 'dpini', 'noise'}
+                testCase.verifyTrue(all(isfinite(out.mean.(name{1})(:))), name{1});
+            end
+            testCase.verifyEqual(size(out.mean.dfreqBKG, 4), numel(fa));
+            testCase.verifyTrue(all(isfinite(out.mean.dfreqBKG(:))));
+            testCase.verifyTrue(isfield(out.posterior, 'dfreqBKG1'));
+        end
+
+        function testMCMCMagnitudeFitRunsAndIsFinite(testCase)
+            % MH on magnitude data (no dfreqBKG/dpini); step must stay aligned with the remaining parameters
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            fitting = struct('solver', 'mcmc', 'algorithm', 'MH', 'iteration', 100, 'burnin', 0.1, ...
+                             'metric', {{'mean'}}, 'start', 'prior');
+            objGPU = gpuMCRMWI(te, tr, fa, fixed_params);
+            out    = objGPU.estimate(abs(y), mask, extraData, fitting);
+            testCase.verifyFalse(isfield(out.mean, 'dfreqBKG'));
+            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'kIEWM', 'noise'}
+                testCase.verifyTrue(all(isfinite(out.mean.(name{1})(:))), name{1});
+            end
+        end
+    end
+
+    methods (Static)
+        function [y, mask, extraData, te, tr, fa, fixed_params] = data()
+            % tiny synthetic complex VFA multi-echo GRE dataset, [1, Nsample, 1, Nt, Nfa]
             seed = 1; rng(seed); gpurng(seed);
 
             Nsample = 4;
@@ -90,21 +143,6 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
 
             noiseSigma = mean(pars.S0) / 100;
             y = Sgpu_GT + noiseSigma * randn(size(Sgpu_GT)) + 1i * noiseSigma * randn(size(Sgpu_GT));
-
-            fitting              = [];
-            fitting.solver       = 'askadam';
-            fitting              = objGPU.check_set_default(fitting, y);
-            fitting.start        = 'prior';
-            fitting.iteration    = 30;
-
-            objGPU = gpuMCRMWI(te, tr, fa, fixed_params);
-            out    = objGPU.estimate(y, mask, extraData, fitting);
-
-            testCase.verifyTrue(isfield(out, 'final'));
-            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'R2sIW', 'R2sEW', 'R1IEW', 'kIEWM'}
-                testCase.verifyTrue(isfield(out.final, name{1}));
-                testCase.verifyTrue(all(isfinite(out.final.(name{1})(:))));
-            end
         end
     end
 end

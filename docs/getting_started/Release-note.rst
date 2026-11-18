@@ -20,11 +20,17 @@ Bayesian priors for MCMC (experimental)
 * ``DWIutility.compute_rotationally_invariant_signal`` and the ``prepare_dwi_data`` methods of the diffusion classes return the per-voxel normalisation map as an extra (optional) output.
 * ``gpuR2starMapping.estimate`` accepts an optional 4th argument ``extraData`` (for ``extraData.noiseSigma``); the 3-argument call is unchanged.
 
+askAdam solver
+^^^^^^^^^^^^^^
+* New optimiser ``fitting.optimiser = 'lbfgs'`` (MATLAB ``lbfgsupdate``; options ``lbfgsHistorySize``, ``lbfgsLineSearchMethod``, ``lbfgsMaxNumLineSearchIterations``, ``lbfgsInitialInverseHessianFactor``, default ``'auto'`` = 1/norm of the first gradient). All voxels share one line search and one curvature history; use it with the L2 loss and ``fitting.convergenceStepTol = 0``. It works on simple models (R2\*) but not on models whose parameters differ in sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
+* New opt-in option ``fitting.adamupdateEpsilonScaling = 'voxel'`` (default ``'none'``, unchanged behaviour): the Adam epsilon is divided by the number of voxels in the fit or memory segment. The loss is a mean over voxels, so each voxel's gradient scales with 1/Nvox; with a fixed epsilon, weakly determined parameters stop moving earlier in larger volumes and results depend on the volume size and segmentation. See :ref:`askadam-convergence-epsilon`.
+
 MCMC solver
 ^^^^^^^^^^^
 * New opt-in options of the Metropolis-Hastings sampler: ``parameterTransform``, ``updateScheme``, ``adaptStepSize``, ``adaptCovariance`` (adaptive Metropolis) and ``overdisp``, with R-hat and ESS in ``out.diagnostics``. All off by default (output unchanged). See :ref:`mcmc-sampler-options`.
 * The affine-invariant ensemble sampler supports ``parameterTransform``. ``'ensemble'`` is the algorithm name; ``'GW'`` remains accepted as a legacy label, also in the forward models of R2star, JointR1R2star and GREMWI.
 * ``mcmc`` checks that the forward model returns ``[Nmeas, Nvoxel]`` (error ``mcmc:forwardSize``).
+* ``gpuMCRMWI`` supports ``fitting.solver = 'mcmc'`` (Metropolis-Hastings) and ``fitting.mcmcClass = 'mcmc_bayes'`` (experimental). On complex data the per-flip-angle background-frequency offset is sampled as ``dfreqBKG1..N`` and returned as ``dfreqBKG`` ``[x,y,z,Nfa]`` in the metric maps. The chains mix poorly for this model (many coupled parameters): check ``out.diagnostics.rhat``.
 
 New model
 ^^^^^^^^^
@@ -33,6 +39,8 @@ New model
 
 Fixes
 ^^^^^
+* A user-defined numeric ``fitting.start`` was overwritten by the default start points in ``gpuMCRMWI``, ``gpuGREMWI``, ``gpuJointR1R2starMapping``, ``gpumcmicro``, ``gpuNEXI``, ``gpuSANDI`` (and sandbox ``gpuSANDIX``, ``gpuStick``); it is now used.
+* ``gpuMCRMWI``: the eigenvalue discriminant of the exchange model is clamped at 0, so single-precision round-off near ``k = 0`` no longer makes ``sqrt`` fail on the GPU (other values unchanged).
 * ``gpuAxCaliberSMT``, ``gpuNEXI``: default MCMC noise lower bound lowered from 0.01 to 0.001 (the old bound could bind at high SNR and widen the posterior).
 * ``gpumcTFI``: ``fitting.start`` now defaults to ``'prior'``, and ``extraData.fint`` is optional as documented.
 * ``utils/rician.m``: ``rician_mean_gacelle`` and ``L12_gacelle`` use exponentially scaled Bessel functions and no longer clamp the argument, so the Rician mean keeps its bias correction above an SNR of about 18 (the old code returned the signal itself there) and has no overflow at any SNR. They still work with ``dlarray``. ``rician_mean`` no longer errors (it called ``this.L12`` in a static method).

@@ -443,7 +443,7 @@ classdef gpumcmicro < handle
                 % user defined starting point
                 x0 = fitting.start(:);
                 fprintf('Using user-defined starting points for all voxels at [%s]: [%s]\n',cell2str(this.modelParams),replace(num2str(x0(:).',' %.2f'),' ',','));
-                x0 = utils.initialise_x0(dims,this.modelParams,this.startPoint);
+                x0 = utils.initialise_x0(dims,this.modelParams,x0);
 
             end
 
