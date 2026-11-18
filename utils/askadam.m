@@ -134,6 +134,7 @@ classdef askadam < handle
         %   .convergenceWindow  : # of elements in which 'convergenceValue' is computed
         %   .iteration          : maximum # of optimisation iterations
         %   .initialLearnRate   : initial learn rate of Adam optimiser
+        %   .adamupdateEpsilonScaling : 'none' (default) | 'voxel' (Adam epsilon divided by the number of voxels)
         %   .tol                : tolerance in loss
         %   .lambda             : regularisation parameter(s)
         %   .regmap             : model parameter(s) in which regularisation is applied
@@ -175,6 +176,13 @@ classdef askadam < handle
             % --- 2.1 Fitting settings ---
             fitting = this.check_set_default_basic(fitting);
             if numel(userfuncCell) > 1; fitting.defaultRegularisation = false; end
+            % effective Adam epsilon: as given ('none', default) or divided by the number of voxels ('voxel')
+            if strcmpi(fitting.optimiser, 'adam')
+                fitting.adamupdateEpsilonEffective = fitting.adamupdateEpsilon;
+                if isfield(fitting,'adamupdateEpsilonScaling') && strcmpi(fitting.adamupdateEpsilonScaling, 'voxel')
+                    fitting.adamupdateEpsilonEffective = fitting.adamupdateEpsilon / Nvol;
+                end
+            end
 
             % --- 2.2 Parameters ---
             % linear mode: normalise to [0,1] using parameter bounds, then clamp
@@ -727,9 +735,11 @@ classdef askadam < handle
             if epoch < fitting.iteration
                 switch lower(fitting.optimiser)
                     case 'adam'
+                        epsAdam = fitting.adamupdateEpsilon;
+                        if isfield(fitting,'adamupdateEpsilonEffective'); epsAdam = fitting.adamupdateEpsilonEffective; end
                         [parameters, averageGrad, averageSqGrad] = adamupdate(parameters, gradients, ...
                             averageGrad, averageSqGrad, epoch, learningRate, ...
-                            fitting.adamupdateGradDecay, fitting.adamupdateSqGradDecay, fitting.adamupdateEpsilon);
+                            fitting.adamupdateGradDecay, fitting.adamupdateSqGradDecay, epsAdam);
                     case 'sgdm'
                         [parameters, vel] = sgdmupdate(parameters, gradients, vel, ...
                             learningRate, fitting.sgdmupdateMomentum);
@@ -822,6 +832,14 @@ classdef askadam < handle
                     if ~isfield(fitting,'adamupdateGradDecay');         fitting2.adamupdateGradDecay        = 0.9;      end
                     if ~isfield(fitting,'adamupdateSqGradDecay');       fitting2.adamupdateSqGradDecay      = 0.999;    end
                     if ~isfield(fitting,'adamupdateEpsilon');           fitting2.adamupdateEpsilon          = 1e-8;     end
+                    % 'none' (default): epsilon as given. 'voxel': epsilon / Nvox (voxels in this fit or memory segment),
+                    % so that epsilon refers to the per-voxel gradient and results do not depend on the volume size
+                    % (the loss is a mean over voxels, so each voxel's gradient scales with 1/Nvox).
+                    if ~isfield(fitting,'adamupdateEpsilonScaling');    fitting2.adamupdateEpsilonScaling   = 'none';   end
+                    if ~any(strcmpi(fitting2.adamupdateEpsilonScaling, {'none','voxel'}))
+                        error('askadam:adamupdateEpsilonScaling', ...
+                            'fitting.adamupdateEpsilonScaling must be ''none'' or ''voxel'' (got ''%s'').', char(string(fitting2.adamupdateEpsilonScaling)));
+                    end
                 case 'sgdm'
                     if ~isfield(fitting,'sgdmupdateMomentum');          fitting2.sgdmupdateMomentum         = 0.9;      end
                 case 'rmsprop'
@@ -956,6 +974,9 @@ classdef askadam < handle
                     disp(['Adam grad decay              = ' num2str(fitting.adamupdateGradDecay)]);
                     disp(['Adam sq grad decay           = ' num2str(fitting.adamupdateSqGradDecay)]);
                     disp(['Adam epsilon                 = ' num2str(fitting.adamupdateEpsilon)]);
+                    if isfield(fitting,'adamupdateEpsilonScaling') && strcmpi(fitting.adamupdateEpsilonScaling,'voxel')
+                        disp(['Adam epsilon scaling         = voxel (effective epsilon ' num2str(fitting.adamupdateEpsilonEffective) ')']);
+                    end
                 case 'sgdm'
                     disp(['SGDM momentum                = ' num2str(fitting.sgdmupdateMomentum)]);
                 case 'rmsprop'

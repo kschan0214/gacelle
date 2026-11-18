@@ -69,12 +69,16 @@ Optimiser
 +----------------------------------+---------------------+---------+-------------------------------------+
 | fitting.adamupdateEpsilon        | optimiser='adam'    | 1e-8    | Adam numerical-stability epsilon    |
 +----------------------------------+---------------------+---------+-------------------------------------+
+| fitting.adamupdateEpsilonScaling | optimiser='adam'    | 'none'  | 'none' or 'voxel' (epsilon / Nvox)  |
++----------------------------------+---------------------+---------+-------------------------------------+
 | fitting.sgdmupdateMomentum       | optimiser='sgdm'    | 0.9     | SGDM momentum                       |
 +----------------------------------+---------------------+---------+-------------------------------------+
 | fitting.rmspropupdateSqGradDecay | optimiser='rmsprop' | 0.9     | RMSProp squared-gradient decay      |
 +----------------------------------+---------------------+---------+-------------------------------------+
 | fitting.rmspropupdateEpsilon     | optimiser='rmsprop' | 1e-8    | RMSProp numerical-stability epsilon |
 +----------------------------------+---------------------+---------+-------------------------------------+
+
+With ``fitting.adamupdateEpsilonScaling = 'voxel'`` the Adam epsilon is divided by the number of voxels in the fit (or memory segment), so that the result does not depend on the volume size. See :ref:`askadam-convergence-epsilon`.
 
 Loss function
 ~~~~~~~~~~~~~

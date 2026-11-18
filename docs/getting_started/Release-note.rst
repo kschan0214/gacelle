@@ -23,6 +23,7 @@ Bayesian priors for MCMC (experimental)
 askAdam solver
 ^^^^^^^^^^^^^^
 * New optimiser ``fitting.optimiser = 'lbfgs'`` (MATLAB ``lbfgsupdate``; options ``lbfgsHistorySize``, ``lbfgsLineSearchMethod``, ``lbfgsMaxNumLineSearchIterations``, ``lbfgsInitialInverseHessianFactor``, default ``'auto'`` = 1/norm of the first gradient). All voxels share one line search and one curvature history; use it with the L2 loss and ``fitting.convergenceStepTol = 0``. It works on simple models (R2\*) but not on models whose parameters differ in sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
+* New opt-in option ``fitting.adamupdateEpsilonScaling = 'voxel'`` (default ``'none'``, unchanged behaviour): the Adam epsilon is divided by the number of voxels in the fit or memory segment. The loss is a mean over voxels, so each voxel's gradient scales with 1/Nvox; with a fixed epsilon, weakly determined parameters stop moving earlier in larger volumes and results depend on the volume size and segmentation. See :ref:`askadam-convergence-epsilon`.
 
 MCMC solver
 ^^^^^^^^^^^
