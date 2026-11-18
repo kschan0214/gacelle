@@ -2,10 +2,12 @@ classdef gpuMCRMWI < handle
 % Kwok-Shing Chan @ MGH
 % kchan2@mgh.harvard.edu
 %
-% Support askadam.m only!
+% Solvers: askadam.m and mcmc.m (MH; fitting.mcmcClass = 'mcmc_bayes' for the Bayesian options).
+% MCMC on complex data samples the per-flip-angle background-frequency offset as dfreqBKG1..dfreqBKGN.
+% The MH sampler mixes poorly for this model (17 parameters, strongly coupled): check out.diagnostics.rhat.
 %
 % Date created: 22 September 2024
-% Date modified: 23 June 2026
+% Date modified: 17 November 2026
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
@@ -144,6 +146,7 @@ classdef gpuMCRMWI < handle
                     this.lb(idx)              = [];
                     this.ub(idx)              = [];
                     this.startPoint(idx)      = [];
+                    this.step(idx)            = [];
                 end
             end
 
@@ -154,6 +157,7 @@ classdef gpuMCRMWI < handle
                 this.lb(idx)              = [];
                 this.ub(idx)              = [];
                 this.startPoint(idx)      = [];
+                this.step(idx)            = [];
             end
 
             if fitting.DIMWI.isFitFreqMW == 0
@@ -162,6 +166,7 @@ classdef gpuMCRMWI < handle
                 this.lb(idx)              = [];
                 this.ub(idx)              = [];
                 this.startPoint(idx)      = [];
+                this.step(idx)            = [];
             end
 
             if fitting.DIMWI.isFitIWF == 0
@@ -170,6 +175,7 @@ classdef gpuMCRMWI < handle
                 this.lb(idx)              = [];
                 this.ub(idx)              = [];
                 this.startPoint(idx)      = [];
+                this.step(idx)            = [];
             end
 
             if fitting.DIMWI.isFitR2sEW == 0
@@ -178,6 +184,7 @@ classdef gpuMCRMWI < handle
                 this.lb(idx)              = [];
                 this.ub(idx)              = [];
                 this.startPoint(idx)      = [];
+                this.step(idx)            = [];
             end
 
             if fitting.isFitExchange == 0
@@ -186,6 +193,24 @@ classdef gpuMCRMWI < handle
                 this.lb(idx)              = [];
                 this.ub(idx)              = [];
                 this.startPoint(idx)      = [];
+                this.step(idx)            = [];
+            end
+
+            % MCMC on complex data: the samplers take one value per parameter and voxel, so the per-flip-angle
+            % background-frequency offset dfreqBKG becomes Nfa scalar parameters dfreqBKG1..dfreqBKGN (same bounds,
+            % start and step); FWD reassembles them and fit() returns the metric maps as dfreqBKG [x,y,z,Nfa]
+            Nfa = numel(this.fa);
+            if strcmpi(fitting.solver,'mcmc') && fitting.isComplex && Nfa > 1
+                idx = find(strcmp(this.modelParams,'dfreqBKG'));
+                if ~isempty(idx)
+                    names = arrayfun(@(k) sprintf('dfreqBKG%d',k), (1:Nfa).', 'UniformOutput', false);
+                    split = @(v) [v(1:idx-1); repmat(v(idx),Nfa,1); v(idx+1:end)];
+                    this.modelParams    = [this.modelParams(1:idx-1); names; this.modelParams(idx+1:end)];
+                    this.lb             = split(this.lb(:));
+                    this.ub             = split(this.ub(:));
+                    this.startPoint     = split(this.startPoint(:));
+                    this.step           = split(this.step(:));
+                end
             end
 
         end
@@ -246,6 +271,7 @@ classdef gpuMCRMWI < handle
 
             % get all fitting algorithm parameters 
             fitting = this.check_set_default(fitting,data);
+            [extraData, voxelMaps] = mcmc_bayes.take_voxel_maps(extraData);    % extraData.noiseSigma/.priorLabels (mcmc_bayes per-voxel inputs), not seen by FWD
 
             % normalised data if needed
             [data, mask, extraData, scaleFactor] = this.prepare_data(data, mask, extraData, fitting);
@@ -259,7 +285,14 @@ classdef gpuMCRMWI < handle
             
             % --- [Experimental] estimate memory usage using a small batch of data size ---
             % this method tends to be more conservative than the actual memory ussage
+            fitting = mcmc_bayes.voxel_maps_to_fitting(fitting, voxelMaps, mask, scaleFactor);   % -> fitting.ricianSigma (fitted-data units), fitting.prior.hierarchical.labels
             [seg,NSegment] = utils.find_optimal_segment_3D(this, data, mask, fitting, extraData);
+            % priors coupling voxels (free hierarchical, MRF) need the whole volume in one call
+            if strcmpi(fitting.solver,'mcmc') && strcmpi(fitting.mcmcClass,'mcmc_bayes') && NSegment > 1 && mcmc_bayes.needs_single_segment(fitting)
+                error('gpuMCRMWI:singleSegment', ...
+                    ['The mcmc_bayes prior couples voxels (free hierarchical or MRF) and needs the whole volume in one ' ...
+                     'GPU call, but the data were divided into %d segments. Reduce the volume or use fixed hyperparameters.'], NSegment);
+            end
 
             % parameter estimation
             out = [];
@@ -277,7 +310,7 @@ classdef gpuMCRMWI < handle
                 [dataSeg, maskSeg,extraDataSeg] = this.slice_segment(data, mask, fitRange, extraData);
 
                 % run fitting
-                [outSeg] = this.fit(dataSeg,maskSeg,fitting,extraDataSeg);
+                [outSeg] = this.fit(dataSeg,maskSeg,mcmc_bayes.slice_voxel_maps(fitting, fitRange, size(mask,1:3)),extraDataSeg);
 
                 % discard halo slices from this segment's output before restoring,
                 % so segment boundaries never keep voxels from a neighbour's
@@ -420,7 +453,21 @@ classdef gpuMCRMWI < handle
                     fitting.xStepSize = this.step;
 
                     % 3.1. initial global optimisation
-                    out         = mcmc().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting, extraData,ann_epgx_phase.dlnet,ann_epgx_magn.dlnet);
+                    out         = feval(fitting.mcmcClass).optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting, extraData,ann_epgx_phase.dlnet,ann_epgx_magn.dlnet);
+
+                    % metric maps of the per-flip-angle dfreqBKG1..N as one dfreqBKG [x,y,z,Nfa] (as askadam);
+                    % out.posterior and out.diagnostics keep the per-flip-angle names
+                    if fitting.isComplex && isfield(fitting,'metric')
+                        for km = 1:numel(fitting.metric)
+                            m = fitting.metric{km};
+                            if isfield(out,m) && isfield(out.(m),'dfreqBKG1')
+                                Nfa = numel(this.fa); c = cell(1,Nfa);
+                                for kfa = 1:Nfa; c{kfa} = out.(m).(sprintf('dfreqBKG%d',kfa)); end
+                                out.(m).dfreqBKG = cat(4, c{:});
+                                out.(m) = rmfield(out.(m), arrayfun(@(k) sprintf('dfreqBKG%d',k), 1:Nfa, 'UniformOutput', false));
+                            end
+                        end
+                    end
 
                     % if fitting.isComplex
                     %     out.final.dfreqBKG  = permute(out.final.dfreqBKG,[1 2 3 5 4]);
@@ -565,6 +612,13 @@ classdef gpuMCRMWI < handle
         % compute the forward model
         function [s] = FWD(this, pars, fitting, extraData, dlnet_phase,dlnet_magn)
 
+            % MCMC: reassemble the per-flip-angle background-frequency offsets dfreqBKG1..N (see updateProperty)
+            if ~isfield(pars,'dfreqBKG') && isfield(pars,'dfreqBKG1')
+                c = cell(1,numel(this.fa));
+                for kfa = 1:numel(this.fa); c{kfa} = pars.(sprintf('dfreqBKG%d',kfa)); end
+                pars.dfreqBKG = cat(5, c{:});
+            end
+
             TE =  permute(this.te, [2 3 4 1] );              % TE always on 4th dim
             FA =  permute(deg2rad(this.fa), [2 3 4 5 1] );   % FA always on 5th dim
 
@@ -693,11 +747,9 @@ classdef gpuMCRMWI < handle
             end
 
             %%%%%%%%%%%%%%%%%%%% Forward model %%%%%%%%%%%%%%%%%%%%
-                if isfield(fitting,'solver') && strcmpi(fitting.solver, 'mcmc')
-                    [Sreal,Simag] = arrayfun(@compute_gremwi_signal,S0MW,S0IEW.*iwf,S0IEW.*(1-iwf),r2sMW,r2sIW,r2sEW,freqMW,freqIW,freqEW,freqBKG,pini,decayEW,extraData.ff,TE,this.B0,this.gyro,S0IEW_phase);
-                else
-                    [Sreal,Simag] = compute_gremwi_signal(S0MW,S0IEW.*iwf,S0IEW.*(1-iwf),r2sMW,r2sIW,r2sEW,freqMW,freqIW,freqEW,freqBKG,pini,decayEW,extraData.ff,TE,this.B0,this.gyro,S0IEW_phase);
-                end
+                % direct call for both solvers (implicit expansion): arrayfun fails on the mixed-shape inputs of the MCMC
+                % path (per-FA terms on dim 5, TE on dim 4, EPG-X output as dlarray)
+                [Sreal,Simag] = compute_gremwi_signal(S0MW,S0IEW.*iwf,S0IEW.*(1-iwf),r2sMW,r2sIW,r2sEW,freqMW,freqIW,freqEW,freqBKG,pini,decayEW,extraData.ff,TE,this.B0,this.gyro,S0IEW_phase);
                 % weighted sum all fibre for DIMWI
                 Sreal = sum(Sreal,6);
                 Simag = sum(Simag,6);
@@ -710,6 +762,8 @@ classdef gpuMCRMWI < handle
 
                 % vectorise to match maksed measurement data
                 s = utils.reshape_ND2GD(s,[]);
+                % the EPG-X networks return dlarray; the MCMC likelihood needs a plain (gpu)Array
+                if isfield(fitting,'solver') && strcmpi(fitting.solver, 'mcmc') && isa(s,'dlarray'); s = extractdata(s); end
             
         end
         
@@ -1070,6 +1124,7 @@ classdef gpuMCRMWI < handle
 
                 % mcmc
                 fitting2 = mcmc.check_set_default_basic(fitting);
+                if ~isfield(fitting,'mcmcClass'); fitting2.mcmcClass = 'mcmc'; end
 
             else
 

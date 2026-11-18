@@ -57,7 +57,7 @@ Every model class that supports MCMC accepts ``fitting.mcmcClass = 'mcmc_bayes'`
     objGPU  = gpuAxCaliberSMT(bval, ldelta, BDELTA, D0, Da_fixed, DeL_fixed, Dcsf);   % new object per fit
     out_mrf = objGPU.estimate(dwi, mask, extraData, fitting);
 
-Supported models: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuGREMWI``, ``gpuAxCaliberSMT``, ``gpuNEXI``, ``gpuSANDI``, ``gpumcmicro`` and ``gpuIVIM`` (``gpuMCRMWI`` has no MCMC support). Each of these models, except IVIM, has an in vivo demo ``demo_<class>_invivo_bayes.m`` in its folder; see :ref:`tutorial-mcmc_bayes_tutorial` for a simulated example.
+Supported models: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuGREMWI``, ``gpuAxCaliberSMT``, ``gpuNEXI``, ``gpuSANDI``, ``gpumcmicro``, ``gpuIVIM`` and ``gpuMCRMWI`` (experimental: its MH chains mix poorly, so check R-hat). Each of these models, except IVIM and MCRMWI, has an in vivo demo ``demo_<class>_invivo_bayes.m`` in its folder; see :ref:`tutorial-mcmc_bayes_tutorial` for a simulated example.
 
 .. important::
    The hierarchical prior (with free population parameters) and the spatial prior couple all voxels, so the whole volume must be fitted in **one GPU call**. If the automatic memory manager would split the data into several segments, ``estimate()`` stops with the error ``<Class>:singleSegment``. Fit a slab of slices or a region of interest, or use a GPU with more memory. The in vivo demos use a central slab of 8 slices.

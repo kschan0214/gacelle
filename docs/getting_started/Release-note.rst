@@ -29,6 +29,7 @@ MCMC solver
 * New opt-in options of the Metropolis-Hastings sampler: ``parameterTransform``, ``updateScheme``, ``adaptStepSize``, ``adaptCovariance`` (adaptive Metropolis) and ``overdisp``, with R-hat and ESS in ``out.diagnostics``. All off by default (output unchanged). See :ref:`mcmc-sampler-options`.
 * The affine-invariant ensemble sampler supports ``parameterTransform``. ``'ensemble'`` is the algorithm name; ``'GW'`` remains accepted as a legacy label, also in the forward models of R2star, JointR1R2star and GREMWI.
 * ``mcmc`` checks that the forward model returns ``[Nmeas, Nvoxel]`` (error ``mcmc:forwardSize``).
+* ``gpuMCRMWI`` supports ``fitting.solver = 'mcmc'`` (Metropolis-Hastings) and ``fitting.mcmcClass = 'mcmc_bayes'`` (experimental). On complex data the per-flip-angle background-frequency offset is sampled as ``dfreqBKG1..N`` and returned as ``dfreqBKG`` ``[x,y,z,Nfa]`` in the metric maps. The chains mix poorly for this model (many coupled parameters): check ``out.diagnostics.rhat``.
 
 New model
 ^^^^^^^^^

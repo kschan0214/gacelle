@@ -1,7 +1,6 @@
 classdef McmcClassHookTest < matlab.unittest.TestCase
     % Tier-2 (GPU) tests of the fitting.mcmcClass hook in the model wrappers not covered by
-    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM; gpuMCRMWI does not
-    % support mcmc):
+    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM, MCRMWI):
     %   - with mcmcClass = 'mcmc_bayes' and no new option, estimate() is bitwise identical to
     %     the default hook ('mcmc');
     %   - with a mcmc_bayes-only option (likelihood = 'marginal_noise') the hook reaches
@@ -13,7 +12,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
     % Kwok-Shing Chan @ MGH
 
     properties (TestParameter)
-        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM'}
+        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI'}
         ensembleModel = {'JointR1R2starMapping','GREMWI'}
     end
 
@@ -106,6 +105,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'JointR1R2starMapping';    p = {'R2star'};
                 case 'GREMWI';                  p = {'MWF'};
                 case {'mcmicro','IVIM'};        p = {'f'};
+                case 'MCRMWI';                  p = {'MWF'};
             end
         end
 
@@ -162,6 +162,11 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                     s = permute(reshape(s, [Nsample, Nt, 2]), [1 4 5 2 3]);
                     y = s + (pars.S0.')/150 .* randn(size(s));
                     y = y(:,:,:,:,1) + 1i * y(:,:,:,:,2);
+                    f.start = 'prior';
+
+                case 'MCRMWI'
+                    [y, ~, extraData, te, tr, fa, fp] = SmokeFit_MCRMWITest.data();
+                    obj = @() gpuMCRMWI(te, tr, fa, fp);
                     f.start = 'prior';
 
                 case 'IVIM'
