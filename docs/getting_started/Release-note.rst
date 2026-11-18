@@ -20,6 +20,10 @@ Bayesian priors for MCMC (experimental)
 * ``DWIutility.compute_rotationally_invariant_signal`` and the ``prepare_dwi_data`` methods of the diffusion classes return the per-voxel normalisation map as an extra (optional) output.
 * ``gpuR2starMapping.estimate`` accepts an optional 4th argument ``extraData`` (for ``extraData.noiseSigma``); the 3-argument call is unchanged.
 
+askAdam solver
+^^^^^^^^^^^^^^
+* New optimiser ``fitting.optimiser = 'lbfgs'`` (MATLAB ``lbfgsupdate``; options ``lbfgsHistorySize``, ``lbfgsLineSearchMethod``, ``lbfgsMaxNumLineSearchIterations``, ``lbfgsInitialInverseHessianFactor``, default ``'auto'`` = 1/norm of the first gradient). All voxels share one line search and one curvature history; use it with the L2 loss and ``fitting.convergenceStepTol = 0``. It works on simple models (R2\*) but not on models whose parameters differ in sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
+
 MCMC solver
 ^^^^^^^^^^^
 * New opt-in options of the Metropolis-Hastings sampler: ``parameterTransform``, ``updateScheme``, ``adaptStepSize``, ``adaptCovariance`` (adaptive Metropolis) and ``overdisp``, with R-hat and ESS in ``out.diagnostics``. All off by default (output unchanged). See :ref:`mcmc-sampler-options`.

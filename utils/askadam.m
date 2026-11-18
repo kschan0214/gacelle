@@ -186,10 +186,18 @@ classdef askadam < handle
 
             % --- 2.3 Optimiser state ---
             averageGrad   = []; averageSqGrad = []; vel           = [];
+            lbfgsSolverState = [];      % L-BFGS only (fitting.optimiser = 'lbfgs')
 
             % --- 2.4 Accelerated function handle ---
             if fitting.debug;   accfun = @this.model_gradient ;
             else;               accfun = dlaccelerate(@this.model_gradient); clearCache(accfun); end
+
+            % L-BFGS: objective [loss, gradients] = f(parameters), evaluated by lbfgsupdate (incl. line search)
+            if strcmpi(fitting.optimiser, 'lbfgs')
+                lbfgsLossFcn = @(p) this.lbfgs_objective(accfun, p, data, mask, weights, fitting, userfuncCell, varargin{:});
+            else
+                lbfgsLossFcn = [];
+            end
 
             % --- 2.5 Starting point evaluation ---
             % compute loss and residuals at initialisation for minLoss tracking and
@@ -288,8 +296,19 @@ classdef askadam < handle
                     if doStop; fprintf(stopMsg); break; end
                 
                     %%%%%%%%%%%%%%%%%%%% 3.6. Parameter update %%%%%%%%%%%%%%%%%%%%
+                    if strcmpi(fitting.optimiser, 'lbfgs')
+                        learningRate = NaN;     % no learning rate: step length from the line search
+                        if epoch < fitting.iteration
+                            [parameters, lbfgsSolverState] = this.update_parameters_lbfgs(parameters, gradients, lbfgsLossFcn, lbfgsSolverState, fitting);
+                            if lbfgsSolverState.LineSearchStatus == "failed"
+                                fprintf('Optimisation is done. L-BFGS line search failed to decrease the loss (iteration %d).\n', epoch);
+                                break
+                            end
+                        end
+                    else
                     [parameters, averageGrad, averageSqGrad, vel, learningRate] = ...
                         this.update_parameters(parameters, gradients, averageGrad, averageSqGrad, vel, epoch, fitting);
+                    end
                 
                     %%%%%%%%%%%%%%%%%%%% 3.7. Verbose output %%%%%%%%%%%%%%%%%%%%
                     if fitting.isDisplay; this.add_point_to_display(lineLoss,epoch,loss,start); end     % plot loss 
@@ -670,6 +689,37 @@ classdef askadam < handle
             end
         end
 
+        function [parameters, solverState] = update_parameters_lbfgs(~, parameters, gradients, lossFcn, solverState, fitting)
+            % One L-BFGS step (Deep Learning Toolbox lbfgsupdate, R2023a+). All voxels form one parameter vector, so
+            % the line search picks one step length per iteration for the whole (masked) volume.
+            % lbfgsInitialInverseHessianFactor = 'auto': 1/||g0|| so that the first step has unit norm in the
+            % optimiser's parameter space, independent of the loss scale (the loss is a mean over voxels x
+            % measurements, so ||g0|| is tiny and a unit factor gives a first step below single precision).
+            if isempty(solverState)
+                lambda0 = fitting.lbfgsInitialInverseHessianFactor;
+                if ischar(lambda0) || isstring(lambda0)
+                    g2 = 0; fn = fieldnames(gradients);
+                    for k = 1:numel(fn)
+                        gk = gradients.(fn{k}); if isa(gk,'dlarray'); gk = extractdata(gk); end
+                        g2 = g2 + gather(double(sum(abs(gk(:)).^2)));
+                    end
+                    lambda0 = 1/max(sqrt(g2), eps);
+                end
+                solverState = lbfgsState(HistorySize=fitting.lbfgsHistorySize, InitialInverseHessianFactor=lambda0);
+            end
+            [parameters, solverState] = lbfgsupdate(parameters, lossFcn, solverState, ...
+                                         LineSearchMethod=fitting.lbfgsLineSearchMethod, ...
+                                         MaxNumLineSearchIterations=fitting.lbfgsMaxNumLineSearchIterations);
+        end
+
+        function [loss, gradients] = lbfgs_objective(this, accfun, parameters, data, mask, weights, fitting, userfuncCell, varargin)
+            % Loss and gradients in the order lbfgsupdate expects; same clamping as forward_pass in linear mode
+            if strcmp(fitting.parameterTransform, 'linear')
+                parameters = this.set_boundary01(parameters, fitting.enableComplex);
+            end
+            [gradients, loss] = dlfeval(accfun, parameters, data, mask, weights, fitting, userfuncCell, varargin{:});
+        end
+
         function [parameters, averageGrad, averageSqGrad, vel, learningRate] = update_parameters(this, parameters, gradients, averageGrad, averageSqGrad, vel, epoch, fitting)
             
             learningRate = this.update_learn_rate(fitting.initialLearnRate, fitting.decayRate, epoch);
@@ -777,6 +827,12 @@ classdef askadam < handle
                 case 'rmsprop'
                     if ~isfield(fitting,'rmspropupdateSqGradDecay');    fitting2.rmspropupdateSqGradDecay   = 0.9;      end
                     if ~isfield(fitting,'rmspropupdateEpsilon');        fitting2.rmspropupdateEpsilon       = 1e-8;     end
+                case 'lbfgs'
+                    % no learning rate; initialLearnRate / decayRate are ignored
+                    if ~isfield(fitting,'lbfgsHistorySize');                    fitting2.lbfgsHistorySize                   = 10;           end
+                    if ~isfield(fitting,'lbfgsInitialInverseHessianFactor');    fitting2.lbfgsInitialInverseHessianFactor   = 'auto';       end   % 'auto' = 1/||g0||, or a number
+                    if ~isfield(fitting,'lbfgsLineSearchMethod');               fitting2.lbfgsLineSearchMethod              = 'weak-wolfe'; end
+                    if ~isfield(fitting,'lbfgsMaxNumLineSearchIterations');     fitting2.lbfgsMaxNumLineSearchIterations    = 20;           end
             end
 
             % =====================================================================
@@ -905,6 +961,10 @@ classdef askadam < handle
                 case 'rmsprop'
                     disp(['RMSProp sq grad decay        = ' num2str(fitting.rmspropupdateSqGradDecay)]);
                     disp(['RMSProp epsilon              = ' num2str(fitting.rmspropupdateEpsilon)]);
+                case 'lbfgs'
+                    disp(['L-BFGS history size          = ' num2str(fitting.lbfgsHistorySize)]);
+                    disp(['L-BFGS line search           = ' fitting.lbfgsLineSearchMethod ' (max ' num2str(fitting.lbfgsMaxNumLineSearchIterations) ' iterations)']);
+                    disp(['L-BFGS initial inv. Hessian  = ' char(string(fitting.lbfgsInitialInverseHessianFactor))]);
             end
             
             % --- Loss function ---
