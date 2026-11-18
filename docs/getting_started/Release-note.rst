@@ -40,6 +40,7 @@ New model
 Fixes
 ^^^^^
 * A user-defined numeric ``fitting.start`` was overwritten by the default start points in ``gpuMCRMWI``, ``gpuGREMWI``, ``gpuJointR1R2starMapping``, ``gpumcmicro``, ``gpuNEXI``, ``gpuSANDI`` (and sandbox ``gpuSANDIX``, ``gpuStick``); it is now used.
+* ``gpuMCRMWI`` with ``fitting.isFitExchange = false``: the non-exchange T1 model received the flip angles on the wrong array dimension. With complex data this either failed (per-flip-angle inputs such as ``extraData.pini`` ``[x,y,z,1,Nfa]`` or a per-flip-angle field map: output of the wrong size) or, with single maps, ran but compared each measurement with the model of another flip angle or of the other real/imaginary part. Complex-data fits without exchange made with earlier versions should be redone; magnitude-data fits are unaffected (identical output).
 * ``gpuMCRMWI``: the eigenvalue discriminant of the exchange model is clamped at 0, so single-precision round-off near ``k = 0`` no longer makes ``sqrt`` fail on the GPU (other values unchanged).
 * ``gpuAxCaliberSMT``, ``gpuNEXI``: default MCMC noise lower bound lowered from 0.01 to 0.001 (the old bound could bind at high SNR and widen the posterior).
 * ``gpumcTFI``: ``fitting.start`` now defaults to ``'prior'``, and ``extraData.fint`` is optional as documented.

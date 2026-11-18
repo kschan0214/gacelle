@@ -45,6 +45,21 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
             end
         end
 
+        function testAskadamNoExchangePerFlipAngleInputs(testCase)
+            % isFitExchange = false with complex data and a per-flip-angle initial phase ([x,y,z,1,Nfa], as in the
+            % per-FA phase setup): the non-exchange T1 model must receive the flip angles on dimension 5 like the rest
+            % of FWD (regression test: shiftdim moved them to another dimension, so the output had the wrong size)
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            extraData.pini = repmat(extraData.pini, [1 1 1 1 numel(fa)]);
+            fitting = struct('solver', 'askadam', 'iteration', 30, 'start', 'prior', 'isFitExchange', false);
+            out = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, fitting);
+            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'R1IEW'}
+                testCase.verifyEqual(size(out.final.(name{1}), 1:3), size(mask, 1:3), name{1});
+                testCase.verifyTrue(all(isfinite(out.final.(name{1})(:))), name{1});
+            end
+        end
+
         function testMCMCComplexFitRunsAndIsFinite(testCase)
             % MH on complex data with 3 flip angles: dfreqBKG is sampled per flip angle (dfreqBKG1..3) and
             % returned as dfreqBKG [x,y,z,Nfa] in the metric maps

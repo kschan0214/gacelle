@@ -742,7 +742,9 @@ classdef gpuMCRMWI < handle
                     S0IEW_phase     = 0;
                 end
             else
-                [S0MW, S0IEW] = this.model_Bloch_2T1(this.tr,S0MW,S0IW+S0EW,this.t1_mw,1./r1iew,shiftdim(FA,-ndims(MVF)) .* extraData.b1);
+                % FA is already on dim 5 (as in the exchange branch); shiftdim moved it to another dimension, which broke the
+                % output size with per-flip-angle inputs (e.g. extraData.pini [x,y,z,1,Nfa]) on complex data
+                [S0MW, S0IEW] = this.model_Bloch_2T1(this.tr,S0MW,S0IW+S0EW,this.t1_mw,1./r1iew,FA .* extraData.b1);
                 S0IEW_phase   = 0;
             end
 
