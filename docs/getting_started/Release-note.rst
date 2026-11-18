@@ -37,6 +37,8 @@ New model
 
 Fixes
 ^^^^^
+* A user-defined numeric ``fitting.start`` was overwritten by the default start points in ``gpuMCRMWI``, ``gpuGREMWI``, ``gpuJointR1R2starMapping``, ``gpumcmicro``, ``gpuNEXI``, ``gpuSANDI`` (and sandbox ``gpuSANDIX``, ``gpuStick``); it is now used.
+* ``gpuMCRMWI``: the eigenvalue discriminant of the exchange model is clamped at 0, so single-precision round-off near ``k = 0`` no longer makes ``sqrt`` fail on the GPU (other values unchanged).
 * ``gpuAxCaliberSMT``, ``gpuNEXI``: default MCMC noise lower bound lowered from 0.01 to 0.001 (the old bound could bind at high SNR and widen the posterior).
 * ``gpumcTFI``: ``fitting.start`` now defaults to ``'prior'``, and ``extraData.fint`` is optional as documented.
 * ``utils/rician.m``: ``rician_mean_gacelle`` and ``L12_gacelle`` use exponentially scaled Bessel functions and no longer clamp the argument, so the Rician mean keeps its bias correction above an SNR of about 18 (the old code returned the signal itself there) and has no overflow at any SNR. They still work with ``dlarray``. ``rician_mean`` no longer errors (it called ``this.L12`` in a static method).

@@ -496,7 +496,7 @@ classdef gpuMCRMWI < handle
                 % user defined starting point
                 x0 = fitting.start(:);
                 fprintf('Using user-defined starting points for all voxels at [%s]: [%s]\n',cell2str(this.modelParams),replace(num2str(x0(:).',' %.2f'),' ',','));
-                x0 = utils.initialise_x0(dims,this.modelParams,this.startPoint);
+                x0 = utils.initialise_x0(dims,this.modelParams,x0);
 
                 % size of dfreqBKG depends on number of flip angles
                 if isfield(x0,'dfreqBKG'); x0.dfreqBKG = repmat(x0.dfreqBKG,[1,1,1,1,size(extraData.freqBKG,5)]); end
@@ -996,9 +996,10 @@ classdef gpuMCRMWI < handle
             c = kfr;
             d = -R1r-b;
             
-            % Eigenvalues
-            lambda1 = (((a+d) + sqrt((a+d).^2-4.*(a.*d-b.*c)))./2); 
-            lambda2 = (((a+d) - sqrt((a+d).^2-4.*(a.*d-b.*c)))./2); 
+            % Eigenvalues. The discriminant equals (a-d)^2 + 4bc >= 0 (b, c >= 0); max(.,0) only catches single-precision
+            % round-off below zero (k near its lower bound), which errors on the GPU, and leaves all other values unchanged.
+            lambda1 = (((a+d) + sqrt(max((a+d).^2-4.*(a.*d-b.*c), 0)))./2);
+            lambda2 = (((a+d) - sqrt(max((a+d).^2-4.*(a.*d-b.*c), 0)))./2);
             
             ELambda1TR = exp(lambda1.*TR);
             ELambda2TR = exp(lambda2.*TR);
