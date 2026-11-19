@@ -92,6 +92,7 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
             f0 = struct('solver', 'askadam', 'iteration', 30, 'start', 'prior');
             out0 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f0);
             f1 = f0; f1.HCFMprior = struct('lambda', 0, 'isFibreOrientation', true); f1.R2sEWgeIW = struct('lambda', 0);
+            f1.GaussianPrior = struct('lambda', 0, 'mode', 'user', 'params', {{'R2sMW','IWF'}});
             out1 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f1);
             for name = fieldnames(out0.final).'
                 testCase.verifyTrue(isequaln(out0.final.(name{1}), out1.final.(name{1})), name{1});
@@ -142,6 +143,66 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
             testCase.verifyError(@() obj.check_set_default(f, y), 'gpuMCRMWI:priorAskadamOnly');
             f = struct('solver', 'mcmc', 'R2sEWgeIW', struct('lambda', 1));
             testCase.verifyError(@() obj.check_set_default(f, y), 'gpuMCRMWI:priorAskadamOnly');
+            f = struct('solver', 'mcmc', 'GaussianPrior', struct('lambda', 1));
+            testCase.verifyError(@() obj.check_set_default(f, y), 'gpuMCRMWI:priorAskadamOnly');
+        end
+
+        function testGaussianPriorLossAndDefaults(testCase)
+            % (no GPU) regulariser value for a known offset; defaults of the 'user' mode; input checks
+            gp = struct('lambda', 3, 'names', {{'R2sMW','kIEWM'}}, ...
+                        'mu', struct('R2sMW', [100; 100], 'kIEWM', [2; 2]), 'sd', struct('R2sMW', [10; 20], 'kIEWM', [1; 1]));
+            pars = struct('MWF', [0.1 0.1], 'R2sMW', [110 80], 'kIEWM', [2 4]);
+            tv = {true(1,2), {0}, {'MWF'}, '2D', [2 2 2]};
+            off = struct('lambda', 0);
+            expected = 3 * (mean([1 1]) + mean([0 4]));     % ((110-100)/10)^2 = 1, ((80-100)/20)^2 = 1; k: 0, 4
+            testCase.verifyEqual(double(gpuMCRMWI.prior_regulariser(pars, tv, off, off, gp)), expected, 'AbsTol', 1e-12);
+            [y, ~, ~, te, tr, fa, fp] = SmokeFit_MCRMWITest.params();
+            obj = gpuMCRMWI(te, tr, fa, fp);
+            f = obj.check_set_default(struct('GaussianPrior', struct('mode', 'user')), y);
+            testCase.verifyEqual(f.GaussianPrior.lambda, 0);
+            testCase.verifyEqual(f.GaussianPrior.params, {'R2sMW','kIEWM'});
+            testCase.verifyEqual([f.GaussianPrior.mu.R2sMW f.GaussianPrior.sd.R2sMW f.GaussianPrior.mu.kIEWM f.GaussianPrior.sd.kIEWM], [100 17 2 1]);
+            testCase.verifyError(@() obj.check_set_default(struct('GaussianPrior', struct('lambda', 1, 'mode', 'x')), y), 'gpuMCRMWI:GaussianPriorInput');
+            testCase.verifyError(@() obj.check_set_default(struct('GaussianPrior', struct('lambda', 1, 'sd', struct('R2sMW', 0))), y), 'gpuMCRMWI:GaussianPriorInput');
+            testCase.verifyError(@() obj.check_set_default(struct('GaussianPrior', struct('lambda', 1, 'params', {{'S0'}})), y), 'gpuMCRMWI:GaussianPriorInput');
+        end
+
+        function testGaussianPriorUserMode(testCase)
+            % a strong user prior pulls R2sMW towards its centre; a parameter without default centre needs one
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            f0 = struct('solver', 'askadam', 'iteration', 100, 'start', 'prior');
+            out0 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f0);
+            f1 = f0; f1.GaussianPrior = struct('lambda', 1, 'mode', 'user', 'params', {{'R2sMW'}}, 'mu', struct('R2sMW', 120), 'sd', struct('R2sMW', 5));
+            out1 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f1);
+            testCase.verifyLessThan(median(abs(out1.final.R2sMW(:) - 120)), median(abs(out0.final.R2sMW(:) - 120)));
+            testCase.verifyEqual(out1.GaussianPrior.mu.R2sMW, 120);
+            testCase.verifyFalse(isfield(out1, 'firstPass'));
+            f2 = f0; f2.GaussianPrior = struct('lambda', 1, 'mode', 'user', 'params', {{'IWF'}});
+            testCase.verifyError(@() gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f2), 'gpuMCRMWI:GaussianPriorInput');
+        end
+
+        function testGaussianPriorDataModeLabels(testCase)
+            % 'data' mode with two labels: two centres per parameter = median of the first-pass maps per label
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            N = size(y, 2); extraData.priorLabels = reshape([ones(1, N/2), 2*ones(1, N - N/2)], [1 N]);
+            f = struct('solver', 'askadam', 'iteration', 30, 'start', 'prior');
+            f.GaussianPrior = struct('lambda', 1e-3, 'mode', 'data', 'minVoxels', 1);
+            obj = gpuMCRMWI(te, tr, fa, fixed_params);
+            out = obj.estimate(y, mask, extraData, f);
+            testCase.verifyTrue(isfield(out, 'firstPass') && isfield(out.firstPass, 'final'));
+            testCase.verifyEqual(out.GaussianPrior.labels, [1 2]);
+            for p = {'R2sMW', 'kIEWM'}
+                x = double(out.firstPass.final.(p{1})); lab = extraData.priorLabels;
+                for g = 1:2
+                    xg = x(lab == g); i = strcmp(obj.modelParams, p{1});
+                    sdExp = max(1.4826 * median(abs(xg - median(xg))), 1e-3 * double(obj.ub(i) - obj.lb(i)));
+                    testCase.verifyEqual(out.GaussianPrior.mu.(p{1})(g), median(xg), 'RelTol', 1e-5);
+                    testCase.verifyEqual(out.GaussianPrior.sd.(p{1})(g), sdExp, 'RelTol', 1e-5);
+                end
+                testCase.verifyTrue(all(isfinite(out.final.(p{1})(:))));
+            end
         end
 
         function testMCMCComplexFitRunsAndIsFinite(testCase)
