@@ -60,6 +60,90 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
             end
         end
 
+        function testHCFMPriorLossMatchesHCFMClass(testCase)
+            % (no GPU) the prior centre equals the HCFM class prediction: zero loss at the HCFM frequencies, and
+            % lambda * (offset/sigma)^2 for a known freqMW offset when the width is the floor only
+            [~, ~, ~, te, ~, ~, fp] = SmokeFit_MCRMWITest.params();
+            obj = gpuMCRMWI(te, 50e-3, [5 20 50], fp);
+            mwf = 0.12; iwf = 0.6; g = sqrt((1-mwf)*iwf / ((1-mwf)*iwf + mwf/obj.rho_mw));
+            hf  = HCFM(te, obj.B0); thetaAvg = asin(sqrt(2/3)); toPPM = 1/(obj.B0*obj.gyro);
+            fMW = hf.FrequencyMyelin(obj.x_i, obj.x_a, g, thetaAvg, obj.E) * toPPM;
+            fIW = hf.FrequencyAxon(obj.x_a, g, thetaAvg) * toPPM;
+            hc  = struct('lambda', 2, 'x_i', obj.x_i, 'x_a', obj.x_a, 'E', obj.E, 'rho', obj.rho_mw, 'dchi_i', 0, 'dchi_a', 0, ...
+                         'dE', 0, 'sigmaMin', 1*toPPM, 'isFreqMW', true, 'isFreqIW', true);
+            % no width from constants and orientations other than the floor: measured orientation at sin^2 = 2/3, one fibre
+            hc.s2 = sin(thetaAvg)^2; hc.w = 1;
+            pars = struct('MWF', mwf, 'IWF', iwf, 'freqMW', fMW, 'freqIW', fIW);
+            testCase.verifyLessThan(abs(gpuMCRMWI.hcfm_prior_loss(pars, hc)), 1e-10);
+            pars.freqMW = fMW + 3*toPPM;                                   % 3 Hz off, sigma = 1 Hz
+            testCase.verifyEqual(double(gpuMCRMWI.hcfm_prior_loss(pars, hc)), 2*9, 'RelTol', 1e-5);   % single-precision object constants
+            % measured angles: centre = fraction-weighted HCFM prediction of two fibres
+            th = [0.3 1.2]; w = [0.7 0.3];
+            hc.s2 = sin(th).^2; hc.w = w;
+            pars.freqMW = sum(w .* (hf.FrequencyMyelin(obj.x_i, obj.x_a, g, th, obj.E) * toPPM));
+            pars.freqIW = sum(w .* (hf.FrequencyAxon(obj.x_a, g, th) * toPPM));
+            testCase.verifyLessThan(abs(gpuMCRMWI.hcfm_prior_loss(pars, hc)), 1e-10);
+        end
+
+        function testPriorLambdaZeroIsDefault(testCase)
+            % explicit lambda = 0 for both priors gives bitwise the default fit
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            f0 = struct('solver', 'askadam', 'iteration', 30, 'start', 'prior');
+            out0 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f0);
+            f1 = f0; f1.HCFMprior = struct('lambda', 0, 'isFibreOrientation', true); f1.R2sEWgeIW = struct('lambda', 0);
+            out1 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f1);
+            for name = fieldnames(out0.final).'
+                testCase.verifyTrue(isequaln(out0.final.(name{1}), out1.final.(name{1})), name{1});
+            end
+        end
+
+        function testHCFMPriorOrientationAveraged(testCase)
+            % option 1: a strong orientation-averaged prior pulls the frequencies towards the HCFM centre
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            f0 = struct('solver', 'askadam', 'iteration', 100, 'start', 'prior');
+            out0 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f0);
+            f1 = f0; f1.HCFMprior.lambda = 1;
+            obj = gpuMCRMWI(te, tr, fa, fixed_params);
+            out1 = obj.estimate(y, mask, extraData, f1);
+            for name = {'MWF', 'IWF', 'freqMW', 'freqIW'}
+                testCase.verifyTrue(all(isfinite(out1.final.(name{1})(:))), name{1});
+            end
+            hc = struct('lambda', 1, 'x_i', obj.x_i, 'x_a', obj.x_a, 'E', obj.E, 'rho', obj.rho_mw, 'dchi_i', 0.03, 'dchi_a', 0.03, ...
+                        'dE', 0.015, 'sigmaMin', 0.5/(obj.B0*obj.gyro), 'isFreqMW', true, 'isFreqIW', true);
+            p0 = structfun(@(v) double(v(:)), out0.final, 'UniformOutput', false);
+            p1 = structfun(@(v) double(v(:)), out1.final, 'UniformOutput', false);
+            testCase.verifyLessThan(gpuMCRMWI.hcfm_prior_loss(p1, hc), gpuMCRMWI.hcfm_prior_loss(p0, hc));
+        end
+
+        function testHCFMPriorFibreOrientationAndOrderPenalty(testCase)
+            % option 2 with two fibre populations, together with the R2*EW >= R2*IW penalty
+            gacelletest.assumeGPU(testCase);
+            [y, mask, extraData, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.data();
+            N = size(y, 2);
+            extraData.ff    = cat(4, 0.7*ones(1, N), 0.3*ones(1, N));
+            extraData.theta = cat(4, 0.3*ones(1, N), 1.2*ones(1, N));
+            f0 = struct('solver', 'askadam', 'iteration', 100, 'start', 'prior');
+            out0 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f0);
+            f1 = f0; f1.HCFMprior = struct('lambda', 1e-3, 'isFibreOrientation', true); f1.R2sEWgeIW.lambda = 1;
+            out1 = gpuMCRMWI(te, tr, fa, fixed_params).estimate(y, mask, extraData, f1);
+            for name = {'S0', 'MWF', 'IWF', 'R2sMW', 'R2sIW', 'R2sEW', 'freqMW', 'freqIW', 'R1IEW', 'kIEWM'}
+                testCase.verifyTrue(all(isfinite(out1.final.(name{1})(:))), name{1});
+            end
+            viol = @(o) mean(max(o.final.R2sIW(:) - o.final.R2sEW(:), 0));
+            testCase.verifyLessThanOrEqual(viol(out1), viol(out0) + 1e-6);
+        end
+
+        function testPriorsAskadamOnly(testCase)
+            [y, ~, ~, te, tr, fa, fixed_params] = SmokeFit_MCRMWITest.params();
+            obj = gpuMCRMWI(te, tr, fa, fixed_params);
+            f = struct('solver', 'mcmc', 'HCFMprior', struct('lambda', 1));
+            testCase.verifyError(@() obj.check_set_default(f, y), 'gpuMCRMWI:priorAskadamOnly');
+            f = struct('solver', 'mcmc', 'R2sEWgeIW', struct('lambda', 1));
+            testCase.verifyError(@() obj.check_set_default(f, y), 'gpuMCRMWI:priorAskadamOnly');
+        end
+
         function testMCMCComplexFitRunsAndIsFinite(testCase)
             % MH on complex data with 3 flip angles: dfreqBKG is sampled per flip angle (dfreqBKG1..3) and
             % returned as dfreqBKG [x,y,z,Nfa] in the metric maps
@@ -93,6 +177,13 @@ classdef SmokeFit_MCRMWITest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function [y, mask, extraData, te, tr, fa, fixed_params] = params()
+            % acquisition and fixed parameters only (no GPU): y is a complex placeholder for check_set_default
+            Nt = 5; tr = 45e-3; te = linspace(1.5e-3, tr - 3e-3, Nt); fa = [5, 20, 50];
+            fixed_params = struct('B0', 3, 'rho_mw', 0.36/0.86, 'E', 0.02, 'x_i', -0.1, 'x_a', -0.1, 'B0dir', [0;0;1], 't1_mw', 234e-3);
+            y = complex(ones(1, 2, 1, Nt, numel(fa)), 0.1); mask = true(1, 2); extraData = struct();
+        end
+
         function [y, mask, extraData, te, tr, fa, fixed_params] = data()
             % tiny synthetic complex VFA multi-echo GRE dataset, [1, Nsample, 1, Nt, Nfa]
             seed = 1; rng(seed); gpurng(seed);
