@@ -5,9 +5,13 @@ classdef gpuMCRMWI < handle
 % Solvers: askadam.m and mcmc.m (MH; fitting.mcmcClass = 'mcmc_bayes' for the Bayesian options).
 % MCMC on complex data samples the per-flip-angle background-frequency offset as dfreqBKG1..dfreqBKGN.
 % The MH sampler mixes poorly for this model (17 parameters, strongly coupled): check out.diagnostics.rhat.
+% Opt-in priors (askadam only, off by default): fitting.HCFMprior pulls freqMW/freqIW towards the hollow-cylinder
+% fibre model prediction at the current g-ratio (orientation-averaged, or with extraData.theta/.ff); fitting.R2sEWgeIW
+% penalises R2*IW > R2*EW (swapped intra-/extra-axonal pools). Options in fit(); maths and guidance in the online docs
+% (supported models > gpuMCRMWI > Optional priors).
 %
 % Date created: 22 September 2024
-% Date modified: 17 November 2026
+% Date modified: 19 November 2026
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
@@ -256,8 +260,8 @@ classdef gpuMCRMWI < handle
         % extradata : Optional additional data
         %   .freqBKG: 3D/4D initial estimation of total field [Hz] (highly recommended)
         %   .pini   : 3D initial estimation of B1 offset [rad]  (highly recommended)
-        %   .ff     : 3D/4D fibre fraction map, [x,y,z,nF] (for GRE-DIMWI only)
-        %   .theta  : 3D/4D angle between B0 and fibre orientation, [x,y,z, nF] (for GRE-DIMWI only)
+        %   .ff     : 3D/4D fibre fraction map, [x,y,z,nF] (for GRE-DIMWI, or fitting.HCFMprior.isFibreOrientation = true)
+        %   .theta  : 3D/4D angle between B0 and fibre orientation, [x,y,z, nF] (for GRE-DIMWI, or fitting.HCFMprior.isFibreOrientation = true)
         %   .IWF    : 3D volume fractino IC/(IC+EC), [x,y,z] (for GRE-DIMWI only)
         % fitting   : fitting algorithm parameters (see fit function)
         % 
@@ -377,7 +381,17 @@ classdef gpuMCRMWI < handle
         %   .DIMWI.isFitR2sEW   : EW R2* is a free parameter, default = true
         %   .isFitExchange      : exchange is a free parameter, default = true
         %   .isEPG              : use EPG-X signal instead of BM analytical solution, default = true
-        % 
+        %   .HCFMprior          : (askadam only, opt-in) Gaussian prior of freqMW and freqIW centred on the hollow-cylinder
+        %                         fibre model (HCFM) prediction at the current g-ratio
+        %       .lambda             : weight, default = 0 (off)
+        %       .isFibreOrientation : false = orientation-averaged (no extra input, default);
+        %                             true = fibre angles/fractions from extraData.theta (or .fo) and .ff
+        %       .dchi_i, .dchi_a    : uncertainty of the isotropic/anisotropic myelin susceptibility (ppm), default = 0.03
+        %       .dE                 : uncertainty of the exchange term E (ppm), default = 0.015
+        %       .sigmaMin           : floor of the prior width (Hz), default = 0.5
+        %   .R2sEWgeIW          : (askadam only, opt-in) one-sided penalty enforcing R2*EW >= R2*IW
+        %       .lambda             : weight, default = 0 (off)
+        %
         % Output
         % -----------
         % out       : output structure
@@ -410,7 +424,10 @@ classdef gpuMCRMWI < handle
             % set fitting boundary if no input from user
             if isempty( fitting.ub); fitting.ub = this.ub(1:numel(this.modelParams)); end
             if isempty( fitting.lb); fitting.lb = this.lb(1:numel(this.modelParams)); end
-            
+
+            % opt-in priors: fibre inputs of the HCFM prior are not forward-model inputs
+            [extraData, priorFO]    = gpuMCRMWI.take_prior_inputs(extraData);
+
             % set initial starting points
             pars0                   = this.determine_x0(data,fitting,mask,extraData);
             % pars0 = this.estimate_prior(data,mask,extraData);
@@ -442,8 +459,15 @@ classdef gpuMCRMWI < handle
             switch fitting.solver
                 case 'askadam'
 
-                    out         = askadam().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting, extraData,ann_epgx_phase.dlnet,ann_epgx_magn.dlnet);
-                    
+                    if fitting.HCFMprior.lambda > 0 || fitting.R2sEWgeIW.lambda > 0
+                        % opt-in priors: custom regulariser (TV, if fitting.lambda > 0, + HCFM prior + order penalty)
+                        regInput    = this.setup_prior_input(fitting, mask, extraData, priorFO);
+                        out         = askadam().optimisation(data, mask, w, pars0, fitting, {@this.FWD, @gpuMCRMWI.prior_regulariser}, ...
+                                                             {{fitting, extraData, ann_epgx_phase.dlnet, ann_epgx_magn.dlnet}, regInput});
+                    else
+                        out         = askadam().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting, extraData,ann_epgx_phase.dlnet,ann_epgx_magn.dlnet);
+                    end
+
                     if fitting.isComplex
                         out.final.dfreqBKG  = permute(out.final.dfreqBKG,[1 2 3 5 4]);
                         out.min.dfreqBKG    = permute(out.min.dfreqBKG,[1 2 3 5 4]);
@@ -958,8 +982,10 @@ classdef gpuMCRMWI < handle
             [t1, ~, mask_fitted] = despot1_obj.estimate(permute(abs(data(:,:,:,1,:)),[1 2 3 5 4]), mask, extraData.b1);
             [R2star,~]           = this.R2star_trapezoidal(mean(abs(data),5),this.te);
 
-            % DIMWI
-            if ~fitting.DIMWI.isFitFreqMW || ~fitting.DIMWI.isFitFreqIW || ~fitting.DIMWI.isFitR2sEW
+            % DIMWI, and/or the HCFM prior with measured fibre orientations (opt-in)
+            isDIMWI   = ~fitting.DIMWI.isFitFreqMW || ~fitting.DIMWI.isFitFreqIW || ~fitting.DIMWI.isFitR2sEW;
+            isPriorFO = isfield(fitting,'HCFMprior') && fitting.HCFMprior.lambda > 0 && fitting.HCFMprior.isFibreOrientation;
+            if isDIMWI || isPriorFO
                 % fibre fraction
                 if isfield(extraData,'ff')
                     extraData.ff                        = bsxfun(@rdivide,extraData.ff,sum(extraData.ff,4));
@@ -967,12 +993,12 @@ classdef gpuMCRMWI < handle
                     extraData.ff(isnan(extraData.ff))   = 0;
                     extraData.ff                        = permute(extraData.ff,[1 2 3 5 6 4]);
                 else
-                    error('Fibre fraction map is required for MCR-DIMWI!');
+                    error('Fibre fraction map (extraData.ff) is required for MCR-DIMWI and for fitting.HCFMprior.isFibreOrientation = true!');
                 end
                 % fibre orientation
                 if ~isfield(extraData,'theta')
                     if ~isfield(extraData,'fo')
-                        error('Fibre orientation map is required for MCR-DIMWI!');
+                        error('Fibre orientation map (extraData.theta or .fo) is required for MCR-DIMWI and for fitting.HCFMprior.isFibreOrientation = true!');
                     else
                         fo    = double(extraData.fo); % fibre orientation w.r.t. B0
                         theta = zeros(size(extraData.ff));
@@ -986,6 +1012,16 @@ classdef gpuMCRMWI < handle
                     extraData.theta = permute(extraData.theta,[1 2 3 5 6 4]);
                 end
                 extraData.theta = max(extraData.theta,askadam.epsilon);
+                if isPriorFO
+                    % kept apart from the forward-model inputs; removed from extraData in fit
+                    extraData.hcfmPriorTheta = extraData.theta;
+                    extraData.hcfmPriorFF    = extraData.ff;
+                end
+                if ~isDIMWI
+                    % forward model as without DIMWI (one compartment set, no fibre sum)
+                    extraData.theta = ones(dims,'single')*askadam.epsilon;
+                    extraData.ff    = ones(dims,'single');
+                end
             else
                 extraData.theta = ones(dims,'single')*askadam.epsilon;
                 extraData.ff    = ones(dims,'single');
@@ -1022,6 +1058,48 @@ classdef gpuMCRMWI < handle
 
         end
         
+        % inputs of the opt-in prior regulariser (askadam): TV settings, HCFM prior, R2*EW >= R2*IW penalty
+        function regInput = setup_prior_input(this, fitting, mask, extraData, priorFO)
+
+            % TV regularisation as askadam's default regulariser (applies only if fitting.lambda > 0)
+            tvInput = {mask, fitting.lambda, fitting.regmap, fitting.TVmode, fitting.voxelSize};
+
+            % HCFM frequency prior; constants in ppm, width floor converted from Hz to ppm
+            p  = fitting.HCFMprior;
+            hc = struct('lambda', p.lambda, 'x_i', this.x_i, 'x_a', this.x_a, 'E', this.E, 'rho', this.rho_mw, ...
+                        'dchi_i', p.dchi_i, 'dchi_a', p.dchi_a, 'dE', p.dE, 'sigmaMin', p.sigmaMin / (this.B0*this.gyro), ...
+                        'isFreqMW', fitting.DIMWI.isFitFreqMW, 'isFreqIW', fitting.DIMWI.isFitFreqIW);
+            if hc.lambda > 0 && ~hc.isFreqMW && ~hc.isFreqIW
+                warning('gpuMCRMWI:HCFMpriorUnused', 'fitting.HCFMprior is ignored: both freqMW and freqIW are fixed by DIMWI.');
+                hc.lambda = 0;
+            end
+            if hc.lambda > 0
+                % IWF given by extraData when it is not fitted (DIMWI.isFitIWF = false)
+                if ~fitting.DIMWI.isFitIWF; hc.iwf = extraData.IWF(:); end
+                if p.isFibreOrientation
+                    if isempty(priorFO)
+                        error('gpuMCRMWI:HCFMpriorFibre', ['fitting.HCFMprior.isFibreOrientation = true needs the fibre inputs prepared by ' ...
+                              'estimate (extraData.theta or .fo, and .ff).']);
+                    end
+                    nF   = size(priorFO.theta,6);
+                    th   = reshape(priorFO.theta, [], nF); th = th(mask(:) > 0, :);
+                    wf   = reshape(priorFO.ff,    [], nF); wf = wf(mask(:) > 0, :);
+                    wf   = wf ./ max(sum(wf,2), eps('single'));
+                    hc.s2 = gpuArray(single(sin(double(th)).^2));    % [Nv, nF]
+                    hc.w  = gpuArray(single(wf));                    % [Nv, nF]
+                end
+            end
+
+            % R2*EW >= R2*IW order penalty
+            ord = struct('lambda', fitting.R2sEWgeIW.lambda);
+            if ord.lambda > 0 && ~fitting.DIMWI.isFitR2sEW
+                warning('gpuMCRMWI:R2sEWgeIWUnused', 'fitting.R2sEWgeIW is ignored: R2sEW is not fitted (DIMWI.isFitR2sEW = false).');
+                ord.lambda = 0;
+            end
+
+            regInput = {tvInput, hc, ord};
+        end
+
         % segment data based on slice
         function [dataSeg, maskSeg, extraDataSeg] = slice_segment(this, data, mask, slice, extraData)
 
@@ -1164,6 +1242,21 @@ classdef gpuMCRMWI < handle
 
             if ~isfield(fitting,'isMultiStep');     fitting2.isMultiStep    = false;  end
 
+            % opt-in priors (askadam): HCFM frequency prior and R2*EW >= R2*IW order penalty; off by default
+            hcDefault = struct('lambda',0,'isFibreOrientation',false,'dchi_i',0.03,'dchi_a',0.03,'dE',0.015,'sigmaMin',0.5);
+            if ~isfield(fitting,'HCFMprior'); fitting2.HCFMprior = struct(); end
+            for f = fieldnames(hcDefault).'
+                if ~isfield(fitting2.HCFMprior,f{1}); fitting2.HCFMprior.(f{1}) = hcDefault.(f{1}); end
+            end
+            if ~isfield(fitting,'R2sEWgeIW') || ~isfield(fitting.R2sEWgeIW,'lambda'); fitting2.R2sEWgeIW.lambda = 0; end
+            if fitting2.HCFMprior.lambda < 0 || fitting2.R2sEWgeIW.lambda < 0
+                error('gpuMCRMWI:priorLambda','fitting.HCFMprior.lambda and fitting.R2sEWgeIW.lambda must be >= 0.');
+            end
+            if strcmpi(fitting2.solver,'mcmc') && (fitting2.HCFMprior.lambda > 0 || fitting2.R2sEWgeIW.lambda > 0)
+                error('gpuMCRMWI:priorAskadamOnly', ...
+                    'fitting.HCFMprior and fitting.R2sEWgeIW are available for the askadam solver only (set their lambda to 0 for mcmc).');
+            end
+
         end
 
         function display_algorithm_info(fitting)
@@ -1227,8 +1320,88 @@ classdef gpuMCRMWI < handle
                 disp('Fit R2* - extra-cellular water    : True');
             end
 
+            if (isfield(fitting,'HCFMprior') && fitting.HCFMprior.lambda > 0) || (isfield(fitting,'R2sEWgeIW') && fitting.R2sEWgeIW.lambda > 0)
+                disp('------------------------------------');
+                disp('Priors (askadam)');
+                disp('------------------------------------');
+                if fitting.HCFMprior.lambda > 0
+                    p = fitting.HCFMprior;
+                    if p.isFibreOrientation; src = 'fibre orientations'; else; src = 'orientation-averaged'; end
+                    fprintf('HCFM frequency prior: lambda %g, %s, dchi_i %g ppm, dchi_a %g ppm, dE %g ppm, sigmaMin %g Hz\n', ...
+                            p.lambda, src, p.dchi_i, p.dchi_a, p.dE, p.sigmaMin);
+                end
+                if fitting.R2sEWgeIW.lambda > 0
+                    fprintf('R2*EW >= R2*IW penalty: lambda %g\n', fitting.R2sEWgeIW.lambda);
+                end
+            end
+
             disp('------------------------------------');
 
+        end
+
+        % remove the fibre inputs of the HCFM prior (set by validate_data) from extraData
+        function [extraData, priorFO] = take_prior_inputs(extraData)
+            priorFO = [];
+            if isstruct(extraData) && isfield(extraData,'hcfmPriorTheta')
+                priorFO   = struct('theta', extraData.hcfmPriorTheta, 'ff', extraData.hcfmPriorFF);
+                extraData = rmfield(extraData, {'hcfmPriorTheta','hcfmPriorFF'});
+            end
+        end
+
+        % regulariser of the opt-in priors (askadam userfuncCell{2})
+        %   loss_reg = TV (askadam default, if fitting.lambda > 0)
+        %            + lambda_HCFM * mean_v [ (freqMW - fMW)^2 / var_MW + (freqIW - fIW)^2 / var_IW ]
+        %            + lambda_order * mean_v max(0, R2sIW - R2sEW)^2
+        function loss = prior_regulariser(parameters, tvInput, hc, ord)
+            loss = spatial_total_variation(parameters, tvInput{:});
+            if hc.lambda > 0
+                loss = loss + gpuMCRMWI.hcfm_prior_loss(parameters, hc);
+            end
+            if ord.lambda > 0
+                loss = loss + ord.lambda * mean(max(parameters.R2sIW(:) - parameters.R2sEW(:), 0).^2);
+            end
+        end
+
+        % HCFM frequency prior (Wharton & Bowtell, PNAS 2012), frequencies in ppm.
+        % g-ratio from the current MWF and IWF (as in FWD). Centre: HCFM at sin^2(theta) of each fibre, weighted by the
+        % fibre fractions (hc.s2, hc.w), or at the orientation average sin^2 = 2/3. Variance: sigmaMin^2 + uncertainty of
+        % chi_i, chi_a and E propagated to the frequency + spread over the fibres (or over isotropic orientations, 4/45).
+        function loss = hcfm_prior_loss(parameters, hc)
+            mwf = parameters.MWF(:);
+            if isfield(hc,'iwf'); iwf = hc.iwf(:); else; iwf = parameters.IWF(:); end
+            va  = (1 - mwf) .* iwf;                     % axon volume (relative)
+            vm  = mwf ./ hc.rho;                        % myelin volume (relative)
+            g   = sqrt(va ./ (va + vm));
+            g   = min(max(g, 0.05), 0.99);              % keep c1 and log(1/g) finite
+            c1  = 1/4 - (3/2) .* (g.^2 ./ (1 - g.^2)) .* log(1 ./ g.^2);
+            L   = log(1 ./ g);
+            if isfield(hc,'s2')
+                fMWk = (hc.x_i/2) .* (2/3 - hc.s2) + (hc.x_a/2) .* (c1 .* hc.s2 - 1/3) + hc.E;   % [Nv, nF]
+                fIWk = (3*hc.x_a/4) .* hc.s2 .* L;
+                fMW  = sum(hc.w .* fMWk, 2);
+                fIW  = sum(hc.w .* fIWk, 2);
+                sw   = sum(hc.w .* hc.s2, 2);
+                dMWi = (2/3 - sw)/2;  dMWa = (c1 .* sw - 1/3)/2;  dIWa = (3/4) .* sw .* L;
+                spMW = sum(hc.w .* (fMWk - fMW).^2, 2);
+                spIW = sum(hc.w .* (fIWk - fIW).^2, 2);
+            else
+                s    = 2/3;
+                fMW  = (hc.x_i/2) .* (2/3 - s) + (hc.x_a/2) .* (c1 .* s - 1/3) + hc.E;
+                fIW  = (3*hc.x_a/4) .* s .* L;
+                dMWi = 0;  dMWa = (c1 .* s - 1/3)/2;  dIWa = (3/4) .* s .* L;
+                spMW = (-hc.x_i/2 + (hc.x_a/2) .* c1).^2 .* (4/45);
+                spIW = ((3*hc.x_a/4) .* L).^2 .* (4/45);
+            end
+            loss = 0;
+            if hc.isFreqMW
+                vMW  = hc.sigmaMin^2 + (dMWi .* hc.dchi_i).^2 + (dMWa .* hc.dchi_a).^2 + hc.dE^2 + spMW;
+                loss = loss + mean((parameters.freqMW(:) - fMW).^2 ./ vMW);
+            end
+            if hc.isFreqIW
+                vIW  = hc.sigmaMin^2 + (dIWa .* hc.dchi_a).^2 + spIW;
+                loss = loss + mean((parameters.freqIW(:) - fIW).^2 ./ vIW);
+            end
+            loss = hc.lambda * loss;
         end
 
         function theta = AngleBetweenV1MapAndB0(v1,b0dir)

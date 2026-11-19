@@ -32,6 +32,10 @@ MCMC solver
 * ``mcmc`` checks that the forward model returns ``[Nmeas, Nvoxel]`` (error ``mcmc:forwardSize``).
 * ``gpuMCRMWI`` supports ``fitting.solver = 'mcmc'`` (Metropolis-Hastings) and ``fitting.mcmcClass = 'mcmc_bayes'`` (experimental). On complex data the per-flip-angle background-frequency offset is sampled as ``dfreqBKG1..N`` and returned as ``dfreqBKG`` ``[x,y,z,Nfa]`` in the metric maps. The chains mix poorly for this model (many coupled parameters): check ``out.diagnostics.rhat``.
 
+Model options
+^^^^^^^^^^^^^
+* ``gpuMCRMWI`` has two opt-in priors for the askAdam solver, both off by default (output unchanged). ``fitting.HCFMprior`` adds a Gaussian prior that pulls ``freqMW`` and ``freqIW`` towards the hollow-cylinder fibre model prediction at the current g-ratio. It is either orientation-averaged (no extra input) or uses measured fibre orientations (``extraData.theta``/``.ff``, as for DIMWI). Its width follows from the uncertainty of the myelin susceptibilities and of E (Wharton & Bowtell 2012). ``fitting.R2sEWgeIW`` adds a one-sided penalty enforcing R2*EW ≥ R2*IW, against swapped intra-/extra-axonal pools. See :ref:`supportedmodels-MCRMWI-priors`, including the in vivo results: MWF slightly more repeatable, but IWF less.
+
 New model
 ^^^^^^^^^
 * ``gpuIVIM``: bi-exponential intravoxel incoherent motion model (:ref:`supportedmodels-ivim`).
