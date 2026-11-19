@@ -5,9 +5,13 @@ classdef gpuMCRMWI < handle
 % Solvers: askadam.m and mcmc.m (MH; fitting.mcmcClass = 'mcmc_bayes' for the Bayesian options).
 % MCMC on complex data samples the per-flip-angle background-frequency offset as dfreqBKG1..dfreqBKGN.
 % The MH sampler mixes poorly for this model (17 parameters, strongly coupled): check out.diagnostics.rhat.
+% Opt-in priors (askadam only, off by default): fitting.HCFMprior pulls freqMW/freqIW towards the hollow-cylinder
+% fibre model prediction at the current g-ratio (orientation-averaged, or with extraData.theta/.ff); fitting.R2sEWgeIW
+% penalises R2*IW > R2*EW (swapped intra-/extra-axonal pools). Options in fit(); maths and guidance in the online docs
+% (supported models > gpuMCRMWI > Optional priors).
 %
 % Date created: 22 September 2024
-% Date modified: 17 November 2026
+% Date modified: 19 November 2026
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====

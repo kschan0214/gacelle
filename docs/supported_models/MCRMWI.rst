@@ -26,7 +26,7 @@ Model parameters
 
 .. literalinclude:: ../../MCRMWI/gpuMCRMWI.m
     :language: matlab
-    :lines: 35-39
+    :lines: 41-45
 
 I/O overview
 ^^^^^^^^^^^^
