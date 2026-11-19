@@ -7,7 +7,8 @@ classdef gpuMCRMWI < handle
 % The MH sampler mixes poorly for this model (17 parameters, strongly coupled): check out.diagnostics.rhat.
 % Opt-in priors (askadam only, off by default): fitting.HCFMprior pulls freqMW/freqIW towards the hollow-cylinder
 % fibre model prediction at the current g-ratio (orientation-averaged, or with extraData.theta/.ff); fitting.R2sEWgeIW
-% penalises R2*IW > R2*EW (swapped intra-/extra-axonal pools). Options in fit(); maths and guidance in the online docs
+% penalises R2*IW > R2*EW (swapped intra-/extra-axonal pools); fitting.GaussianPrior pulls chosen parameters towards
+% data-driven (two-step, optionally per label) or user centres. Options in fit(); maths and guidance in the online docs
 % (supported models > gpuMCRMWI > Optional priors).
 %
 % Date created: 22 September 2024
@@ -263,6 +264,8 @@ classdef gpuMCRMWI < handle
         %   .ff     : 3D/4D fibre fraction map, [x,y,z,nF] (for GRE-DIMWI, or fitting.HCFMprior.isFibreOrientation = true)
         %   .theta  : 3D/4D angle between B0 and fibre orientation, [x,y,z, nF] (for GRE-DIMWI, or fitting.HCFMprior.isFibreOrientation = true)
         %   .IWF    : 3D volume fractino IC/(IC+EC), [x,y,z] (for GRE-DIMWI only)
+        %   .priorLabels : 3D label map, [x,y,z] (fitting.GaussianPrior.mode = 'data': one centre per label)
+        %   .GaussianPriorMu<param>, .GaussianPriorSD<param> : 3D centre/width maps (fitting.GaussianPrior.mode = 'user')
         % fitting   : fitting algorithm parameters (see fit function)
         % 
         % Output
@@ -285,12 +288,22 @@ classdef gpuMCRMWI < handle
             mask        = mask > 0;
             extraData   = utils.struct2single(extraData);
 
+            % opt-in Gaussian prior (askadam): 'data' mode uses extraData.priorLabels for per-label centres
+            isGP = fitting.GaussianPrior.lambda > 0;
+            gpLabels = [];
+            if isGP && strcmp(fitting.GaussianPrior.mode,'data') && ~isempty(voxelMaps.priorLabels)
+                gpLabels = voxelMaps.priorLabels; voxelMaps.priorLabels = [];
+            end
+            if isGP; [extraData, gpInfo] = this.gaussian_prior_user_maps(extraData, mask, fitting); end
+
             %%%%%%%%%%%%%%%% Step 2: Memory management %%%%%%%%%%%%%%%%
-            
+
             % --- [Experimental] estimate memory usage using a small batch of data size ---
             % this method tends to be more conservative than the actual memory ussage
             fitting = mcmc_bayes.voxel_maps_to_fitting(fitting, voxelMaps, mask, scaleFactor);   % -> fitting.ricianSigma (fitted-data units), fitting.prior.hierarchical.labels
-            [seg,NSegment] = utils.find_optimal_segment_3D(this, data, mask, fitting, extraData);
+            fittingSeg = fitting;
+            if isGP && strcmp(fitting.GaussianPrior.mode,'data'); fittingSeg.GaussianPrior.lambda = 0; end   % no prior maps yet
+            [seg,NSegment] = utils.find_optimal_segment_3D(this, data, mask, fittingSeg, extraData);
             % priors coupling voxels (free hierarchical, MRF) need the whole volume in one call
             if strcmpi(fitting.solver,'mcmc') && strcmpi(fitting.mcmcClass,'mcmc_bayes') && NSegment > 1 && mcmc_bayes.needs_single_segment(fitting)
                 error('gpuMCRMWI:singleSegment', ...
@@ -299,33 +312,22 @@ classdef gpuMCRMWI < handle
             end
 
             % parameter estimation
-            out = [];
-            for kseg = 1:NSegment
-                
-                if NSegment > 1
-                    fprintf('Running #Segment = %d/%d \n',kseg,NSegment);
-                    disp   ('------------------------')
-                end
-    
-                % divide the data; fitRange includes halo slices (if any), ownedRange
-                % is what this segment is responsible for writing back
-                fitRange                        = seg(kseg).fit;
-                ownedRange                      = seg(kseg).owned;
-                [dataSeg, maskSeg,extraDataSeg] = this.slice_segment(data, mask, fitRange, extraData);
-
-                % run fitting
-                [outSeg] = this.fit(dataSeg,maskSeg,mcmc_bayes.slice_voxel_maps(fitting, fitRange, size(mask,1:3)),extraDataSeg);
-
-                % discard halo slices from this segment's output before restoring,
-                % so segment boundaries never keep voxels from a neighbour's
-                % independently-converged fit (no-op when seg(kseg).fit == .owned)
-                outSeg = utils.crop_segment_output(outSeg, seg(kseg));
-
-                % restore 'out' structure from segment
-                out = utils.restore_segment_structure(out,outSeg,ownedRange,kseg);
-
+            if isGP && strcmp(fitting.GaussianPrior.mode,'data')
+                % two-step: (1) fit without the Gaussian prior; (2) centres/widths from it; (3) fit with the prior
+                disp('Gaussian prior (data-driven): pass 1, fit without the prior');
+                out1 = this.run_segments(data, mask, extraData, fittingSeg, seg, NSegment);
+                [extraData, gpInfo] = this.gaussian_prior_data_maps(extraData, mask, fitting, out1.final, gpLabels);
+                disp('Gaussian prior (data-driven): pass 2, fit with the prior');
             end
+            out = this.run_segments(data, mask, extraData, fitting, seg, NSegment);
             out.mask = mask;
+            if isGP
+                out.GaussianPrior = gpInfo;
+                if strcmp(fitting.GaussianPrior.mode,'data')
+                    out1.final.S0 = out1.final.S0 * scaleFactor;  out1.min.S0 = out1.min.S0 * scaleFactor;
+                    out.firstPass = struct('final', out1.final, 'min', out1.min);
+                end
+            end
             %%%%%%%%%%%%%%%% End Step 2 %%%%%%%%%%%%%%%%
             
             % save the estimation results if the output filename is provided
@@ -391,6 +393,14 @@ classdef gpuMCRMWI < handle
         %       .sigmaMin           : floor of the prior width (Hz), default = 0.5
         %   .R2sEWgeIW          : (askadam only, opt-in) one-sided penalty enforcing R2*EW >= R2*IW
         %       .lambda             : weight, default = 0 (off)
+        %   .GaussianPrior      : (askadam only, opt-in) Gaussian prior lambda * sum_p mean_v ((theta_p - mu_p)/sd_p)^2
+        %       .lambda             : weight, default = 0 (off)
+        %       .params             : penalised parameters, default = {'R2sMW','kIEWM'}
+        %       .mode               : 'data' (default): estimate() fits without the prior first; centre = median,
+        %                             width = 1.4826 x MAD of that fit (per label of extraData.priorLabels, if given);
+        %                             'user': centres/widths from .mu.<param>/.sd.<param> (defaults R2sMW 100/17 1/s,
+        %                             kIEWM 2/1 1/s) or maps extraData.GaussianPriorMu<param>/GaussianPriorSD<param>
+        %       .minVoxels          : 'data' mode: labels with fewer voxels use the global centre, default = 100
         %
         % Output
         % -----------
@@ -426,7 +436,7 @@ classdef gpuMCRMWI < handle
             if isempty( fitting.lb); fitting.lb = this.lb(1:numel(this.modelParams)); end
 
             % opt-in priors: fibre inputs of the HCFM prior are not forward-model inputs
-            [extraData, priorFO]    = gpuMCRMWI.take_prior_inputs(extraData);
+            [extraData, priorFO, gpMaps] = gpuMCRMWI.take_prior_inputs(extraData);
 
             % set initial starting points
             pars0                   = this.determine_x0(data,fitting,mask,extraData);
@@ -459,9 +469,9 @@ classdef gpuMCRMWI < handle
             switch fitting.solver
                 case 'askadam'
 
-                    if fitting.HCFMprior.lambda > 0 || fitting.R2sEWgeIW.lambda > 0
-                        % opt-in priors: custom regulariser (TV, if fitting.lambda > 0, + HCFM prior + order penalty)
-                        regInput    = this.setup_prior_input(fitting, mask, extraData, priorFO);
+                    if fitting.HCFMprior.lambda > 0 || fitting.R2sEWgeIW.lambda > 0 || fitting.GaussianPrior.lambda > 0
+                        % opt-in priors: custom regulariser (TV, if fitting.lambda > 0, + HCFM prior + order penalty + Gaussian prior)
+                        regInput    = this.setup_prior_input(fitting, mask, extraData, priorFO, gpMaps);
                         out         = askadam().optimisation(data, mask, w, pars0, fitting, {@this.FWD, @gpuMCRMWI.prior_regulariser}, ...
                                                              {{fitting, extraData, ann_epgx_phase.dlnet, ann_epgx_magn.dlnet}, regInput});
                     else
@@ -1059,7 +1069,7 @@ classdef gpuMCRMWI < handle
         end
         
         % inputs of the opt-in prior regulariser (askadam): TV settings, HCFM prior, R2*EW >= R2*IW penalty
-        function regInput = setup_prior_input(this, fitting, mask, extraData, priorFO)
+        function regInput = setup_prior_input(this, fitting, mask, extraData, priorFO, gpMaps)
 
             % TV regularisation as askadam's default regulariser (applies only if fitting.lambda > 0)
             tvInput = {mask, fitting.lambda, fitting.regmap, fitting.TVmode, fitting.voxelSize};
@@ -1097,7 +1107,127 @@ classdef gpuMCRMWI < handle
                 ord.lambda = 0;
             end
 
-            regInput = {tvInput, hc, ord};
+            % Gaussian prior: centre/width maps (from estimate) or, when fit is called directly, user scalars
+            gp = struct('lambda', fitting.GaussianPrior.lambda, 'names', {{}}, 'mu', struct(), 'sd', struct());
+            if gp.lambda > 0
+                for k = 1:numel(fitting.GaussianPrior.params)
+                    p = fitting.GaussianPrior.params{k};
+                    if ~ismember(p, this.modelParams)
+                        warning('gpuMCRMWI:GaussianPriorParam', 'fitting.GaussianPrior: %s is not a fitted parameter; ignored.', p); continue
+                    end
+                    if isfield(gpMaps, ['GaussianPriorMu' p])
+                        mu = gpMaps.(['GaussianPriorMu' p]); sd = gpMaps.(['GaussianPriorSD' p]);
+                    elseif strcmp(fitting.GaussianPrior.mode, 'user') && isfield(fitting.GaussianPrior.mu, p) && isfield(fitting.GaussianPrior.sd, p)
+                        mu = fitting.GaussianPrior.mu.(p) * ones(size(mask), 'single'); sd = fitting.GaussianPrior.sd.(p) * ones(size(mask), 'single');
+                    else
+                        error('gpuMCRMWI:GaussianPriorInput', ['Gaussian prior of %s: no centre/width. The ''data'' mode runs through ' ...
+                              'estimate(); the ''user'' mode needs fitting.GaussianPrior.mu/sd or extraData maps.'], p);
+                    end
+                    gp.names{end+1} = p;
+                    gp.mu.(p) = gpuArray(single(utils.masking_ND2GD_preserve(mu, mask)));
+                    gp.sd.(p) = gpuArray(single(utils.masking_ND2GD_preserve(sd, mask)));
+                end
+                if isempty(gp.names); gp.lambda = 0; end
+            end
+
+            regInput = {tvInput, hc, ord, gp};
+        end
+
+        % fit all memory segments and restore the full-volume output (the segment loop of estimate)
+        function out = run_segments(this, data, mask, extraData, fitting, seg, NSegment)
+            out = [];
+            for kseg = 1:NSegment
+
+                if NSegment > 1
+                    fprintf('Running #Segment = %d/%d \n',kseg,NSegment);
+                    disp   ('------------------------')
+                end
+
+                % divide the data; fitRange includes halo slices (if any), ownedRange
+                % is what this segment is responsible for writing back
+                fitRange                        = seg(kseg).fit;
+                ownedRange                      = seg(kseg).owned;
+                [dataSeg, maskSeg,extraDataSeg] = this.slice_segment(data, mask, fitRange, extraData);
+
+                % run fitting
+                [outSeg] = this.fit(dataSeg,maskSeg,mcmc_bayes.slice_voxel_maps(fitting, fitRange, size(mask,1:3)),extraDataSeg);
+
+                % discard halo slices from this segment's output before restoring,
+                % so segment boundaries never keep voxels from a neighbour's
+                % independently-converged fit (no-op when seg(kseg).fit == .owned)
+                outSeg = utils.crop_segment_output(outSeg, seg(kseg));
+
+                % restore 'out' structure from segment
+                out = utils.restore_segment_structure(out,outSeg,ownedRange,kseg);
+
+            end
+        end
+
+        % Gaussian prior, 'user' mode: centre/width maps extraData.GaussianPriorMu<param>/SD<param> from user maps or
+        % scalars (fitting.GaussianPrior.mu/sd). 'data' mode: user maps are not used (removed).
+        function [extraData, info] = gaussian_prior_user_maps(this, extraData, mask, fitting)
+            gp = fitting.GaussianPrior; info = struct('mode', gp.mode, 'params', {gp.params});
+            if strcmp(gp.mode, 'data')
+                f = fieldnames(extraData); f = f(startsWith(f, 'GaussianPrior'));
+                if ~isempty(f)
+                    warning('gpuMCRMWI:GaussianPriorUserMapsIgnored', 'fitting.GaussianPrior.mode = ''data'': extraData.%s ignored.', f{1});
+                    extraData = rmfield(extraData, f);
+                end
+                return
+            end
+            dims = size(mask, 1:3);
+            for k = 1:numel(gp.params)
+                p = gp.params{k}; fm = ['GaussianPriorMu' p]; fs = ['GaussianPriorSD' p];
+                if isfield(extraData, fm); mu = extraData.(fm); info.mu.(p) = 'map';
+                elseif isfield(gp.mu, p);  mu = gp.mu.(p) * ones(dims); info.mu.(p) = gp.mu.(p);
+                else; error('gpuMCRMWI:GaussianPriorInput', ['fitting.GaussianPrior.mode = ''user'': no centre for %s ' ...
+                            '(set fitting.GaussianPrior.mu.%s or extraData.%s).'], p, p, fm);
+                end
+                if isfield(extraData, fs); sd = extraData.(fs); info.sd.(p) = 'map';
+                elseif isfield(gp.sd, p);  sd = gp.sd.(p) * ones(dims); info.sd.(p) = gp.sd.(p);
+                else; error('gpuMCRMWI:GaussianPriorInput', ['fitting.GaussianPrior.mode = ''user'': no width for %s ' ...
+                            '(set fitting.GaussianPrior.sd.%s or extraData.%s).'], p, p, fs);
+                end
+                if any(~isfinite(sd(mask)) | sd(mask) <= 0) || any(~isfinite(mu(mask)))
+                    error('gpuMCRMWI:GaussianPriorInput', 'Gaussian prior of %s: centre must be finite and width > 0 inside the mask.', p);
+                end
+                sd(~mask) = 1;
+                extraData.(fm) = single(mu); extraData.(fs) = single(sd);
+            end
+        end
+
+        % Gaussian prior, 'data' mode: centre = median, width = 1.4826 x MAD of the pass-1 maps over the mask, per label
+        % value of 'labels' (if given; groups with < minVoxels voxels use the global value). Width floor 1e-3 x range.
+        function [extraData, info] = gaussian_prior_data_maps(this, extraData, mask, fitting, fin, labels)
+            gp = fitting.GaussianPrior; dims = size(mask, 1:3);
+            info = struct('mode', 'data', 'params', {gp.params}, 'labels', [], 'mu', struct(), 'sd', struct(), 'nVoxels', struct());
+            if isempty(labels); grp = ones(dims); else; grp = double(labels); end
+            vals = unique(grp(mask)); vals = vals(:).'; if ~isempty(labels); info.labels = vals; end
+            for k = 1:numel(gp.params)
+                p = gp.params{k};
+                if ~isfield(fin, p)
+                    warning('gpuMCRMWI:GaussianPriorParam', 'fitting.GaussianPrior: %s is not a fitted parameter; ignored.', p); continue
+                end
+                i  = strcmp(this.modelParams, p); floorSD = 1e-3 * double(this.ub(i) - this.lb(i));
+                x  = double(gather(fin.(p)));
+                [muG, sdG] = gpuMCRMWI.median_mad(x(mask)); sdG = max(sdG, floorSD);
+                mu = zeros(dims, 'single'); sd = ones(dims, 'single');
+                info.mu.(p) = zeros(1, numel(vals)); info.sd.(p) = info.mu.(p); info.nVoxels.(p) = info.mu.(p);
+                for g = 1:numel(vals)
+                    sel = mask & grp == vals(g); n = nnz(sel);
+                    if n >= gp.minVoxels
+                        [m_, s_] = gpuMCRMWI.median_mad(x(sel)); s_ = max(s_, floorSD);
+                    else
+                        m_ = muG; s_ = sdG;
+                        warning('gpuMCRMWI:GaussianPriorSmallGroup', 'Gaussian prior: label %g has %d voxels (< %d); global centre used.', vals(g), n, gp.minVoxels);
+                    end
+                    mu(sel) = m_; sd(sel) = s_;
+                    info.mu.(p)(g) = m_; info.sd.(p)(g) = s_; info.nVoxels.(p)(g) = n;
+                end
+                info.globalMu.(p) = muG; info.globalSD.(p) = sdG;
+                extraData.(['GaussianPriorMu' p]) = mu; extraData.(['GaussianPriorSD' p]) = sd;
+                fprintf('Gaussian prior (data-driven) %s: centre %s, width %s\n', p, mat2str(info.mu.(p),4), mat2str(info.sd.(p),3));
+            end
         end
 
         % segment data based on slice
@@ -1249,12 +1379,40 @@ classdef gpuMCRMWI < handle
                 if ~isfield(fitting2.HCFMprior,f{1}); fitting2.HCFMprior.(f{1}) = hcDefault.(f{1}); end
             end
             if ~isfield(fitting,'R2sEWgeIW') || ~isfield(fitting.R2sEWgeIW,'lambda'); fitting2.R2sEWgeIW.lambda = 0; end
-            if fitting2.HCFMprior.lambda < 0 || fitting2.R2sEWgeIW.lambda < 0
-                error('gpuMCRMWI:priorLambda','fitting.HCFMprior.lambda and fitting.R2sEWgeIW.lambda must be >= 0.');
+            % Gaussian prior on chosen parameters: 'data' (two-step, centres from a fit without it) or 'user' centres
+            if ~isfield(fitting,'GaussianPrior'); fitting2.GaussianPrior = struct(); end
+            gpDefault = struct('lambda',0,'mode','data','params',{{'R2sMW','kIEWM'}},'mu',struct(),'sd',struct(),'minVoxels',100);
+            for f = fieldnames(gpDefault).'
+                if ~isfield(fitting2.GaussianPrior,f{1}); fitting2.GaussianPrior.(f{1}) = gpDefault.(f{1}); end
             end
-            if strcmpi(fitting2.solver,'mcmc') && (fitting2.HCFMprior.lambda > 0 || fitting2.R2sEWgeIW.lambda > 0)
+            gp = fitting2.GaussianPrior;
+            if ischar(gp.params) || isstring(gp.params); gp.params = cellstr(gp.params); end
+            gp.params = gp.params(:).';
+            if ~any(strcmpi(gp.mode,{'data','user'}))
+                error('gpuMCRMWI:GaussianPriorInput','fitting.GaussianPrior.mode must be ''data'' or ''user''.');
+            end
+            gp.mode = lower(char(gp.mode));
+            if any(ismember(gp.params,{'S0','dfreqBKG','dpini'}))
+                error('gpuMCRMWI:GaussianPriorInput','fitting.GaussianPrior.params: S0, dfreqBKG and dpini are not supported.');
+            end
+            % default user centres and widths (physical units): R2sMW 100 +/- 17 1/s, kIEWM 2 +/- 1 1/s
+            userDefault = struct('mu',struct('R2sMW',100,'kIEWM',2),'sd',struct('R2sMW',17,'kIEWM',1));
+            for f = fieldnames(userDefault.mu).'
+                if ~isfield(gp.mu,f{1}); gp.mu.(f{1}) = userDefault.mu.(f{1}); end
+                if ~isfield(gp.sd,f{1}); gp.sd.(f{1}) = userDefault.sd.(f{1}); end
+            end
+            for f = fieldnames(gp.sd).'
+                if any(gp.sd.(f{1})(:) <= 0)
+                    error('gpuMCRMWI:GaussianPriorInput','fitting.GaussianPrior.sd.%s must be > 0.', f{1});
+                end
+            end
+            fitting2.GaussianPrior = gp;
+            if fitting2.HCFMprior.lambda < 0 || fitting2.R2sEWgeIW.lambda < 0 || fitting2.GaussianPrior.lambda < 0
+                error('gpuMCRMWI:priorLambda','fitting.HCFMprior.lambda, fitting.R2sEWgeIW.lambda and fitting.GaussianPrior.lambda must be >= 0.');
+            end
+            if strcmpi(fitting2.solver,'mcmc') && (fitting2.HCFMprior.lambda > 0 || fitting2.R2sEWgeIW.lambda > 0 || fitting2.GaussianPrior.lambda > 0)
                 error('gpuMCRMWI:priorAskadamOnly', ...
-                    'fitting.HCFMprior and fitting.R2sEWgeIW are available for the askadam solver only (set their lambda to 0 for mcmc).');
+                    'fitting.HCFMprior, fitting.R2sEWgeIW and fitting.GaussianPrior are available for the askadam solver only (set their lambda to 0 for mcmc).');
             end
 
         end
@@ -1320,7 +1478,8 @@ classdef gpuMCRMWI < handle
                 disp('Fit R2* - extra-cellular water    : True');
             end
 
-            if (isfield(fitting,'HCFMprior') && fitting.HCFMprior.lambda > 0) || (isfield(fitting,'R2sEWgeIW') && fitting.R2sEWgeIW.lambda > 0)
+            if (isfield(fitting,'HCFMprior') && fitting.HCFMprior.lambda > 0) || (isfield(fitting,'R2sEWgeIW') && fitting.R2sEWgeIW.lambda > 0) || ...
+                    (isfield(fitting,'GaussianPrior') && fitting.GaussianPrior.lambda > 0)
                 disp('------------------------------------');
                 disp('Priors (askadam)');
                 disp('------------------------------------');
@@ -1333,6 +1492,10 @@ classdef gpuMCRMWI < handle
                 if fitting.R2sEWgeIW.lambda > 0
                     fprintf('R2*EW >= R2*IW penalty: lambda %g\n', fitting.R2sEWgeIW.lambda);
                 end
+                if isfield(fitting,'GaussianPrior') && fitting.GaussianPrior.lambda > 0
+                    if strcmp(fitting.GaussianPrior.mode,'data'); src = 'data-driven (two-step)'; else; src = 'user centres'; end
+                    fprintf('Gaussian prior: lambda %g, %s, on %s\n', fitting.GaussianPrior.lambda, src, strjoin(fitting.GaussianPrior.params, ', '));
+                end
             end
 
             disp('------------------------------------');
@@ -1340,8 +1503,13 @@ classdef gpuMCRMWI < handle
         end
 
         % remove the fibre inputs of the HCFM prior (set by validate_data) from extraData
-        function [extraData, priorFO] = take_prior_inputs(extraData)
-            priorFO = [];
+        function [extraData, priorFO, gpMaps] = take_prior_inputs(extraData)
+            priorFO = []; gpMaps = struct();
+            if isstruct(extraData)
+                f = fieldnames(extraData); f = f(startsWith(f, 'GaussianPrior'));
+                for k = 1:numel(f); gpMaps.(f{k}) = extraData.(f{k}); end
+                if ~isempty(f); extraData = rmfield(extraData, f); end
+            end
             if isstruct(extraData) && isfield(extraData,'hcfmPriorTheta')
                 priorFO   = struct('theta', extraData.hcfmPriorTheta, 'ff', extraData.hcfmPriorFF);
                 extraData = rmfield(extraData, {'hcfmPriorTheta','hcfmPriorFF'});
@@ -1352,7 +1520,8 @@ classdef gpuMCRMWI < handle
         %   loss_reg = TV (askadam default, if fitting.lambda > 0)
         %            + lambda_HCFM * mean_v [ (freqMW - fMW)^2 / var_MW + (freqIW - fIW)^2 / var_IW ]
         %            + lambda_order * mean_v max(0, R2sIW - R2sEW)^2
-        function loss = prior_regulariser(parameters, tvInput, hc, ord)
+        %            + lambda_Gauss * sum_p mean_v ((theta_p - mu_p) / sd_p)^2
+        function loss = prior_regulariser(parameters, tvInput, hc, ord, gp)
             loss = spatial_total_variation(parameters, tvInput{:});
             if hc.lambda > 0
                 loss = loss + gpuMCRMWI.hcfm_prior_loss(parameters, hc);
@@ -1360,6 +1529,24 @@ classdef gpuMCRMWI < handle
             if ord.lambda > 0
                 loss = loss + ord.lambda * mean(max(parameters.R2sIW(:) - parameters.R2sEW(:), 0).^2);
             end
+            if nargin > 4 && gp.lambda > 0
+                loss = loss + gpuMCRMWI.gaussian_prior_loss(parameters, gp);
+            end
+        end
+
+        % Gaussian prior: lambda * sum over penalised parameters of mean_v ((theta - mu) / sd)^2 (physical units)
+        function loss = gaussian_prior_loss(parameters, gp)
+            loss = 0;
+            for k = 1:numel(gp.names)
+                p = gp.names{k};
+                loss = loss + mean(((parameters.(p)(:) - gp.mu.(p)(:)) ./ gp.sd.(p)(:)).^2);
+            end
+            loss = gp.lambda * loss;
+        end
+
+        % median and robust SD (1.4826 x median absolute deviation); no Statistics Toolbox
+        function [mu, sd] = median_mad(x)
+            x = x(isfinite(x)); mu = median(x); sd = 1.4826 * median(abs(x - mu));
         end
 
         % HCFM frequency prior (Wharton & Bowtell, PNAS 2012), frequencies in ppm.

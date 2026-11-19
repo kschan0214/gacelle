@@ -26,7 +26,7 @@ Model parameters
 
 .. literalinclude:: ../../MCRMWI/gpuMCRMWI.m
     :language: matlab
-    :lines: 41-45
+    :lines: 42-46
 
 I/O overview
 ^^^^^^^^^^^^
@@ -137,13 +137,13 @@ I/O overview
 Optional priors (askAdam)
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Two opt-in regularisers help with the weakly determined parameters of MCR-MWI: a prior on the compartmental frequencies from the hollow-cylinder fibre model (HCFM), and a penalty that keeps the extra-cellular water R2* at or above the intra-axonal water R2*. Both are off by default (``lambda = 0``), and the output is then identical to a fit without these options. They work with the askAdam solver only; with ``fitting.solver = 'mcmc'`` a non-zero ``lambda`` stops with the error ``gpuMCRMWI:priorAskadamOnly``.
+Three opt-in regularisers help with the weakly determined parameters of MCR-MWI: a prior on the compartmental frequencies from the hollow-cylinder fibre model (HCFM), a penalty that keeps the extra-cellular water R2* at or above the intra-axonal water R2*, and a Gaussian prior on chosen parameters with data-driven or user-given centres. All are off by default (``lambda = 0``), and the output is then identical to a fit without these options. They work with the askAdam solver only; with ``fitting.solver = 'mcmc'`` a non-zero ``lambda`` stops with the error ``gpuMCRMWI:priorAskadamOnly``.
 
 With either prior on, the askAdam loss becomes
 
 .. math::
 
-   \mathcal{L} = \mathcal{L}_\mathrm{fidelity} + \mathcal{L}_\mathrm{TV} + \mathcal{L}_\mathrm{HCFM} + \mathcal{L}_\mathrm{order},
+   \mathcal{L} = \mathcal{L}_\mathrm{fidelity} + \mathcal{L}_\mathrm{TV} + \mathcal{L}_\mathrm{HCFM} + \mathcal{L}_\mathrm{order} + \mathcal{L}_\mathrm{Gauss},
 
 where :math:`\mathcal{L}_\mathrm{TV}` is the usual total-variation term (only if ``fitting.lambda > 0``). Each prior term is an average over the fitted voxels, like the fidelity term, so its weight does not depend on the number of voxels.
 
@@ -200,6 +200,22 @@ The intra-axonal and extra-cellular water pools differ in the model mainly by th
 
 The penalty is zero in voxels that already follow the order. It is ignored (with a warning) if ``DIMWI.isFitR2sEW = false``, because the model then sets R2*EW equal to R2*IW.
 
+Gaussian prior
+""""""""""""""
+
+A Gaussian prior pulls the parameters in ``fitting.GaussianPrior.params`` (default R2*MW and the exchange rate k) towards a centre :math:`\mu` with width :math:`\sigma`, both in physical units and possibly different in every voxel:
+
+.. math::
+
+   \mathcal{L}_\mathrm{Gauss} = \lambda_\mathrm{Gauss} \sum_{p} \frac{1}{N_v}\sum_v \left(\frac{\theta_{p,v} - \mu_{p,v}}{\sigma_{p,v}}\right)^2 .
+
+The centre and width come from one of two sources (``fitting.GaussianPrior.mode``):
+
+* **Data-driven** (``'data'``, default). ``estimate`` fits the data twice. Pass 1 is the fit without the Gaussian prior (all other options, including the HCFM prior and the order penalty, as set). For each penalised parameter, the centre is the median and the width 1.4826 times the median absolute deviation of the pass-1 map over the mask. If ``extraData.priorLabels`` (a 3D label map, e.g. tissue classes) is given, there is one centre and width per label value; a label with fewer than ``minVoxels`` voxels (default 100) uses the global values. The width is at least 0.1% of the fitting range. Pass 2 is the fit with the prior. ``out.GaussianPrior`` reports the centres, widths and voxel counts per label, and ``out.firstPass`` keeps the pass-1 result. The fitting time doubles.
+* **User centres** (``'user'``). The centre and width are scalars in ``fitting.GaussianPrior.mu.<param>`` and ``fitting.GaussianPrior.sd.<param>``, or maps in ``extraData.GaussianPriorMu<param>`` and ``extraData.GaussianPriorSD<param>`` (maps take precedence). Defaults: R2*MW 100 ± 17 s\ :sup:`-1` (T2*MW 10 ms) and k 2 ± 1 s\ :sup:`-1`; any other parameter needs its own centre and width.
+
+S0, ``dfreqBKG`` and ``dpini`` cannot be penalised.
+
 Options
 """""""
 
@@ -223,6 +239,20 @@ Options
      - Floor of the prior width [Hz]. Default 0.5.
    * - ``fitting.R2sEWgeIW.lambda``
      - Weight of the R2*EW ≥ R2*IW penalty, :math:`\lambda_\mathrm{order}`. Default 0 (off).
+   * - ``fitting.GaussianPrior.lambda``
+     - Weight of the Gaussian prior, :math:`\lambda_\mathrm{Gauss}`. Default 0 (off).
+   * - ``fitting.GaussianPrior.mode``
+     - ``'data'`` (default): centres from a first fit without the prior. ``'user'``: centres given by the user.
+   * - ``fitting.GaussianPrior.params``
+     - Penalised parameters. Default ``{'R2sMW','kIEWM'}``.
+   * - ``fitting.GaussianPrior.mu.<param>``, ``.sd.<param>``
+     - ``'user'`` mode: centre and width (physical units). Defaults R2sMW 100 / 17 s\ :sup:`-1`, kIEWM 2 / 1 s\ :sup:`-1`.
+   * - ``fitting.GaussianPrior.minVoxels``
+     - ``'data'`` mode: labels with fewer voxels use the global centre. Default 100.
+   * - ``extraData.priorLabels``
+     - ``'data'`` mode: 3D label map, one centre and width per label value.
+   * - ``extraData.GaussianPriorMu<param>``, ``extraData.GaussianPriorSD<param>``
+     - ``'user'`` mode: 3D centre and width maps (override the scalars).
 
 Choosing lambda
 """""""""""""""
@@ -231,6 +261,7 @@ The fidelity term is a weighted mean residual of data normalised by ``estimate``
 
 * HCFM prior: :math:`\lambda_\mathrm{HCFM}` of 0.01–0.1 times the fidelity loss. Even 0.01 brings the frequencies most of the way to the HCFM prediction. Larger values change little further but increase the cost in fit.
 * Order penalty: :math:`\lambda_\mathrm{order}` of about the fidelity loss itself. On the in vivo data below, this halved the fraction of swapped voxels and increased the fitting residual by only 0.3%.
+* Gaussian prior: :math:`\lambda_\mathrm{Gauss}` of about 0.01 times the fidelity loss (tested). Because the widths are in physical units, this already makes the penalised parameters follow the prior closely where the data say little about them.
 
 ``out.final.loss_reg`` reports the sum of the prior terms.
 
@@ -244,7 +275,16 @@ We tested the priors on in vivo data from one subject on a 3T Prisma: three VFA 
 * **IWF.** Gains spatial contrast, but this contrast was **less** repeatable than the nearly flat IWF of the unregularised fit (scan–rescan median absolute difference about 6 → 11–12 percentage points). Do not use the HCFM prior to obtain IWF or the g-ratio.
 * **Order penalty.** The HCFM prior alone does not separate the two pools: voxels with R2*IW > R2*EW were 18% without a prior and 22% with the orientation-averaged prior. Adding the order penalty, with :math:`\lambda_\mathrm{order}` equal to the fidelity loss, reduced them to 11%.
 
-These results come from one subject and one scanner. Check them on your own data before relying on either prior.
+The Gaussian prior was tested on a second in vivo dataset (one subject, 3T, five flip angles, a 16-slice slab) and on phantoms simulated from it, with :math:`\lambda_\mathrm{Gauss}` = 0.01 times the fidelity loss:
+
+* **MWF.** With data-driven centres, the median MWF per tissue changed by at most 0.2 percentage points in vivo, and bias and RMSE against the truth were unchanged in the phantoms.
+* **Penalised parameters.** Where the data say little about them, the penalised parameters follow the prior: with data-driven centres the interquartile range of R2*MW in white matter shrank from 54–71 s\ :sup:`-1` to 57–60 s\ :sup:`-1`. The maps of penalised parameters then show mostly the prior.
+* **Labels.** Without labels, the single centre of k lies between grey and white matter and pulls both towards it (white-matter k 2.7 → 2.3 s\ :sup:`-1` in vivo; phantom RMSE 0.52 → 0.60 s\ :sup:`-1`). With tissue labels each tissue keeps its own level (white matter 2.9 s\ :sup:`-1`; phantom RMSE 0.47 s\ :sup:`-1`). Use labels with the data-driven mode.
+* **IWF.** In the phantoms the free fit returned its start value of IWF, so a data-driven IWF centre reflects the start, not the data. IWF is therefore not penalised by default.
+* **Data-driven centres** inherit any bias of the first fit, including bias from a mismatch between model and data.
+* **User centres** pull the penalised parameters towards the given values. Choose centres that suit the protocol and field strength.
+
+These results come from one subject per dataset and one scanner each. Check them on your own data before relying on any of the priors.
 
 Example:
 
@@ -260,6 +300,17 @@ Example:
     fitting.HCFMprior.isFibreOrientation = true;
     extraData.theta = theta;   % [x,y,z,Nfibre]
     extraData.ff    = ff;      % [x,y,z,Nfibre]
+
+    % Gaussian prior on R2*MW and k, centres from a first fit, one per tissue label
+    fitting.GaussianPrior.lambda = 5e-6;          % ~0.01 x fidelity loss
+    fitting.GaussianPrior.mode   = 'data';
+    extraData.priorLabels        = tissueLabels;  % [x,y,z], e.g. 1 cortical GM, 2 deep GM, 3 WM
+    out = gpuMCRMWI(te,tr,fa,fixed_params).estimate(data, mask, extraData, fitting);
+    out.GaussianPrior.mu.R2sMW                    % centre per label
+
+    % or user centres (defaults R2*MW 100 +/- 17 1/s, k 2 +/- 1 1/s)
+    fitting.GaussianPrior.mode = 'user';
+    fitting.GaussianPrior.mu.R2sMW = 80;  fitting.GaussianPrior.sd.R2sMW = 20;
 
 Reference: `Wharton, S., Bowtell, R., 2012. Fiber orientation-dependent white matter contrast in gradient echo MRI. PNAS 109, 18559–18564. <https://doi.org/10.1073/pnas.1211075109>`_
 
