@@ -1,6 +1,6 @@
 classdef McmcClassHookTest < matlab.unittest.TestCase
     % Tier-2 (GPU) tests of the fitting.mcmcClass hook in the model wrappers not covered by
-    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM, MCRMWI, DTI):
+    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM, MCRMWI, DTI, DKI):
     %   - with mcmcClass = 'mcmc_bayes' and no new option, estimate() is bitwise identical to
     %     the default hook ('mcmc');
     %   - with a mcmc_bayes-only option (likelihood = 'marginal_noise') the hook reaches
@@ -12,7 +12,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
     % Kwok-Shing Chan @ MGH
 
     properties (TestParameter)
-        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI'}
+        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI','DKI'}
         ensembleModel = {'JointR1R2starMapping','GREMWI'}
     end
 
@@ -107,6 +107,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case {'mcmicro','IVIM'};        p = {'f'};
                 case 'MCRMWI';                  p = {'MWF'};
                 case 'DTI';                     p = {'Dxx'};
+                case 'DKI';                     p = {'W1111'};
             end
         end
 
@@ -177,6 +178,10 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'DTI'
                     [y, ~, bval, bvec] = SmokeFit_DTITest.data(50);
                     obj = @() gpuDTI(bval, bvec);
+
+                case 'DKI'
+                    [y, ~, bval, bvec] = SmokeFit_DKITest.data(50);
+                    obj = @() gpuDKI(bval, bvec);
 
                 case 'mcmicro'
                     Nsample = 8; bval = [0, 0.5, 1, 2];
