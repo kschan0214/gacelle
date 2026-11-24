@@ -40,6 +40,7 @@ Model options
 New model
 ^^^^^^^^^
 * ``gpuIVIM``: bi-exponential intravoxel incoherent motion model (:ref:`supportedmodels-ivim`).
+* ``gpuDTI``: diffusion tensor model fitted to the signal (askadam, MH, ensemble, ``mcmc_bayes``), so real-valued data with negative values can be used; parametrisation by the 6 tensor elements or by MD and 5 deviatoric terms (``fitting.tensorParam = 'MDdeviatoric'``, for a population prior on MD); tensor metrics in ``out.<estimate>.derived`` (e.g. ``out.final.derived``) (:ref:`supportedmodels-dti`).
 * ``gpuMEAxCaliberSMT`` (experimental) moved from ``AxCaliberSMT/sandbox/`` to ``AxCaliberSMT/``: multi-echo AxCaliberSMT, now on the path via ``addpath_gacelle`` (:ref:`supportedmodels-meaxcalibersmt`).
 
 Fixes

@@ -65,6 +65,7 @@ Table of Contents
    supported_models/NEXI
    supported_models/mcmicro
    supported_models/IVIM
+   supported_models/DTI
    supported_models/GREMWI
    supported_models/MCRMWI
    supported_models/JointR1R2star

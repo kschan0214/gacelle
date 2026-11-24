@@ -1,6 +1,6 @@
 classdef McmcClassHookTest < matlab.unittest.TestCase
     % Tier-2 (GPU) tests of the fitting.mcmcClass hook in the model wrappers not covered by
-    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM, MCRMWI):
+    % McmcBayesLegacyTest (NEXI, JointR1R2starMapping, GREMWI, mcmicro, IVIM, MCRMWI, DTI):
     %   - with mcmcClass = 'mcmc_bayes' and no new option, estimate() is bitwise identical to
     %     the default hook ('mcmc');
     %   - with a mcmc_bayes-only option (likelihood = 'marginal_noise') the hook reaches
@@ -12,7 +12,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
     % Kwok-Shing Chan @ MGH
 
     properties (TestParameter)
-        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI'}
+        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI'}
         ensembleModel = {'JointR1R2starMapping','GREMWI'}
     end
 
@@ -44,7 +44,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
             f.mcmcClass = 'mcmc_bayes'; f.likelihood = 'marginal_noise';
             out = obj().estimate(y, mask, extraData, f);
             testCase.verifyEqual(out.settings.likelihood, 'marginal_noise');
-            fn = setdiff(fieldnames(out.mean), {'noise'});
+            fn = setdiff(fieldnames(out.mean), {'noise', 'derived'});   % derived: gpuDTI tensor metrics (a struct)
             for k = 1:numel(fn)
                 testCase.verifyTrue(all(isfinite(out.mean.(fn{k})(:))), fn{k});
             end
@@ -106,6 +106,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'GREMWI';                  p = {'MWF'};
                 case {'mcmicro','IVIM'};        p = {'f'};
                 case 'MCRMWI';                  p = {'MWF'};
+                case 'DTI';                     p = {'Dxx'};
             end
         end
 
@@ -172,6 +173,10 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'IVIM'
                     [y, ~, bval] = SmokeFit_IVIMTest.data();
                     obj = @() gpuIVIM(bval);
+
+                case 'DTI'
+                    [y, ~, bval, bvec] = SmokeFit_DTITest.data(50);
+                    obj = @() gpuDTI(bval, bvec);
 
                 case 'mcmicro'
                     Nsample = 8; bval = [0, 0.5, 1, 2];
