@@ -91,6 +91,9 @@ I/O overview
      - Final signal mask
 
 .. note::
+   Spatial regularisation. On a semi-synthetic phantom (in vivo DKI truth, 2 mm, 250 volumes up to b = 3 ms/µm², real-valued Gaussian noise), 3D TV on the 15 kurtosis elements (``regmap = 'W'``, ``TVmode = '3D'``, ``voxelSize = [2 2 2]``) with ``lambda`` of 3e-4 to 1e-3 halved the median absolute MK error in white matter at a b = 0 SNR of 10 (0.10 to 0.05) and lowered it by 30% at SNR 20, without losing fine structure (correlation of the high-pass MK with the truth unchanged or higher); at SNR 40 it changed little. ``lambda`` of 3e-3 and above biased AK and blurred the maps. TV made the fit 2-4 times slower. ``lambda`` depends on the data normalisation and voxel size, so check a few values on your data.
+
+.. note::
    MK, AK and RK are computed numerically, as MRtrix ``tensor2metric``: MK is the mean of :math:`K_{app}` over 256 directions (``obj.Ndir_metric``), AK is :math:`K_{app}` along V1 and RK the mean over 20 directions perpendicular to V1.
 
 .. note::
