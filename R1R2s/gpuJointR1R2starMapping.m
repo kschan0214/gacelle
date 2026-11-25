@@ -575,6 +575,7 @@ classdef gpuJointR1R2starMapping < handle
 
                 % askadam
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
 
             end
 
