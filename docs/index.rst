@@ -64,6 +64,7 @@ Table of Contents
    supported_models/SANDI
    supported_models/NEXI
    supported_models/mcmicro
+   supported_models/NODDI
    supported_models/IVIM
    supported_models/GREMWI
    supported_models/MCRMWI

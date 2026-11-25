@@ -38,9 +38,10 @@ Model options
 * ``gpuMCRMWI`` has two opt-in priors for the askAdam solver, both off by default (output unchanged). ``fitting.HCFMprior`` adds a Gaussian prior that pulls ``freqMW`` and ``freqIW`` towards the hollow-cylinder fibre model prediction at the current g-ratio. It is either orientation-averaged (no extra input) or uses measured fibre orientations (``extraData.theta``/``.ff``, as for DIMWI). Its width follows from the uncertainty of the myelin susceptibilities and of E (Wharton & Bowtell 2012). ``fitting.R2sEWgeIW`` adds a one-sided penalty enforcing R2*EW ≥ R2*IW, against swapped intra-/extra-axonal pools. See :ref:`supportedmodels-MCRMWI-priors`, including the in vivo results: MWF slightly more repeatable, but IWF less.
 * ``gpuMCRMWI``: opt-in Gaussian prior ``fitting.GaussianPrior`` (askAdam only, off by default) on chosen parameters (default R2*MW and k). Centres either data-driven (``mode = 'data'``: ``estimate`` fits without the prior first and uses the median and robust SD of that fit, per label of ``extraData.priorLabels`` if given; ``out.GaussianPrior``, ``out.firstPass``) or user-given (``mode = 'user'``: scalars or maps; defaults R2*MW 100 ± 17 s\ :sup:`-1`, k 2 ± 1 s\ :sup:`-1`). See :ref:`supportedmodels-MCRMWI-priors`.
 
-New model
-^^^^^^^^^
+New models
+^^^^^^^^^^
 * ``gpuIVIM``: bi-exponential intravoxel incoherent motion model (:ref:`supportedmodels-ivim`).
+* ``gpuNODDI``: NODDI with a Watson distribution, fitted to the full signal (with the fibre direction) or, with ``fitting.signalType = 'rotinv'``, to the rotational invariants of order 0 and 2 of each shell; validated against the UCL NODDI toolbox (:ref:`supportedmodels-noddi`).
 * ``gpuMEAxCaliberSMT`` (experimental) moved from ``AxCaliberSMT/sandbox/`` to ``AxCaliberSMT/``: multi-echo AxCaliberSMT, now on the path via ``addpath_gacelle`` (:ref:`supportedmodels-meaxcalibersmt`).
 
 Fixes
