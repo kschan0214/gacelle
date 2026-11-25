@@ -188,6 +188,11 @@ Example script for noise propagation (simulated data, 'full', 'rotinv' and mcmc)
 .. literalinclude:: ../../NODDI/demo_noise_propagation.m
     :language: matlab
 
+Example script for in vivo data (public demo data ds006181; 'full' and 'rotinv' with the noise floor):
+
+.. literalinclude:: ../../NODDI/demo_gpuNODDI_invivo.m
+    :language: matlab
+
 Bayesian priors (experimental)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
