@@ -82,6 +82,8 @@ I/O overview
      - 'full' (default) | 'rotinv' (needs b = 0 volumes and at least 6 directions per shell)
    * - fitting.start
      - 'prior' (default): grid search over ficvf, ODI, fiso (least squares), and for 'full' the fibre direction of a log-linear DTI fit (b <= 1.5 ms/um2); 'default' | 1xM parameters array
+   * - fitting.priorGrid
+     - (``'full'``, start ``'prior'``) signal used by the grid search: ``'rotinv'`` (default; the order-0 and order-2 invariants of each shell, one forward call for the whole grid, with the fibre direction from the DTI fit) | ``'full'`` (the signal with each voxel's DTI direction). On ds006181 (13 slices) the ``'rotinv'`` grid took 6.8 s instead of 60 s and the final maps were the same (median difference <= 0.0002); it falls back to ``'full'`` without b = 0 volumes or with fewer than 6 directions in a shell
    * - fitting.lossFunction
      - askadam data term, 'L1' (askadam default) | 'L2' (least squares; recommended)
    * - fitting.rotinvWeights
