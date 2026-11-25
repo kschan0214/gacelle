@@ -413,13 +413,19 @@ classdef askadam < handle
                         tmp_z0         = log(tmp_norm ./ (1 - tmp_norm));                   % logit: (0,1) -> (-inf,+inf)
                         % random perturbation in z-space is Gaussian (not uniform) since z is unbounded
                         tmp            = (1 - randomness) * tmp_z0 + randomness * randn(size(tmp_z0), 'single');
+                    elseif strcmp(fitting.parameterTransform, 'sine')
+                        % sine mode: z = asin(2u - 1) in [-pi/2, pi/2]; start clamped away from the bounds as for sigmoid
+                        eps_bound      = 1e-4 * (ub(k) - lb(k));
+                        theta0_clamped = max(min(single(pars0.(modelParams{k})), ub(k) - eps_bound), lb(k) + eps_bound);
+                        tmp_z0         = asin(2 * askadam.rescale01(theta0_clamped, lb(k), ub(k)) - 1);
+                        tmp            = (1 - randomness) * tmp_z0 + randomness * randn(size(tmp_z0), 'single');
                     else
                         % linear mode: existing rescale01 behaviour
                         tmp =   rand(size(pars0.(modelParams{k})),'single') ;     % values between [0,1]
                         tmp =  (1-randomness)* this.rescale01(pars0.(modelParams{k}), lb(k), ub(k)) + randomness*tmp;     % values between [0,1]
                     end
                 else
-                    if strcmp(fitting.parameterTransform, 'sigmoid')
+                    if any(strcmp(fitting.parameterTransform, {'sigmoid', 'sine'}))
                         % No starting point: initialise z=0 (midpoint of parameter range) + Gaussian noise
                         tmp = randomness * randn(img_size, 'single');
                     else
@@ -825,7 +831,13 @@ classdef askadam < handle
             % 'linear'  : existing rescale01/unscale01 mapping to [0,1] with hard clamping (default, fully backward compatible)
             % 'sigmoid' : logit initialisation + sigmoid recovery; Adam optimises unconstrained z in (-inf,+inf),
             %             eliminating artificial boundary sticking at the cost of modified loss surface geometry near bounds
+            % 'sine'    : (opt-in) x = lb + (ub - lb) (sin z + 1)/2, z unconstrained (MINUIT-style); smooth and no clamping,
+            %             and the gradient vanishes only linearly near a bound, so parameters approach a bound faster than
+            %             with 'sigmoid' (x can reach the bound exactly)
             if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'sigmoid'; end
+            if ~any(strcmp(fitting2.parameterTransform, {'sigmoid', 'linear', 'sine'}))
+                error('askadam:parameterTransform', 'fitting.parameterTransform must be ''sigmoid'', ''linear'' or ''sine'' (got ''%s'').', fitting2.parameterTransform);
+            end
 
             switch fitting2.optimiser
                 case 'adam'
@@ -1147,6 +1159,9 @@ classdef askadam < handle
                 if strcmp(parameterTransform, 'sigmoid')
                     % z is unconstrained; sigmoid maps it to (0,1), then scale to (lb, ub)
                     parameters.(modelParams{k}) = lb(k) + (ub(k) - lb(k)) .* (1 ./ (1 + exp(-parameters.(modelParams{k}))));
+                elseif strcmp(parameterTransform, 'sine')
+                    % z is unconstrained; (sin z + 1)/2 maps it to [0,1], then scale to [lb, ub]
+                    parameters.(modelParams{k}) = lb(k) + (ub(k) - lb(k)) .* ((sin(parameters.(modelParams{k})) + 1) ./ 2);
                 else
                     parameters.(modelParams{k}) = askadam.unscale01(parameters.(modelParams{k}), lb(k), ub(k));
                 end
@@ -1163,6 +1178,10 @@ classdef askadam < handle
                     theta_clamped = max(min(parameters.(modelParams{k}), ub(k) - eps_bound), lb(k) + eps_bound);
                     tmp_norm   = askadam.rescale01(theta_clamped, lb(k), ub(k));
                     parameters.(modelParams{k}) = log(tmp_norm ./ (1 - tmp_norm));  % logit
+                elseif strcmp(parameterTransform, 'sine')
+                    eps_bound  = 1e-4 * (ub(k) - lb(k));
+                    theta_clamped = max(min(parameters.(modelParams{k}), ub(k) - eps_bound), lb(k) + eps_bound);
+                    parameters.(modelParams{k}) = asin(2 * askadam.rescale01(theta_clamped, lb(k), ub(k)) - 1);
                 else
                     parameters.(modelParams{k}) = askadam.rescale01(parameters.(modelParams{k}), lb(k), ub(k));
                 end

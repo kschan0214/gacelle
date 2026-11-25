@@ -68,6 +68,8 @@ I/O overview
      - 3D mask [x,y,z]
    * - fitting
      - fitting options; class-specific: ``isFitCSF`` (default true), ``isFitR2c``, ``isFitk2a``, ``isFitS0`` (default false), ``start`` (default ``'likelihood'``)
+   * - fitting.parameterTransform
+     - askadam bound handling, 'sine' (default for this class) | 'sigmoid' | 'linear'; see :ref:`askadam-parameter-transform`
    * - extraData
      - acquisition information for full DWI input; ``noiseSigma`` and ``priorLabels`` for ``mcmc_bayes`` (see :ref:`mcmc-bayes`)
    * - pars0

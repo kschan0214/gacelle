@@ -12,7 +12,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
     % Kwok-Shing Chan @ MGH
 
     properties (TestParameter)
-        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI','DKI'}
+        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI','DKI','NODDI'}
         ensembleModel = {'JointR1R2starMapping','GREMWI'}
     end
 
@@ -105,6 +105,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'JointR1R2starMapping';    p = {'R2star'};
                 case 'GREMWI';                  p = {'MWF'};
                 case {'mcmicro','IVIM'};        p = {'f'};
+                case 'NODDI';                   p = {'ficvf'};
                 case 'MCRMWI';                  p = {'MWF'};
                 case 'DTI';                     p = {'Dxx'};
                 case 'DKI';                     p = {'W1111'};
@@ -182,6 +183,10 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                 case 'DKI'
                     [y, ~, bval, bvec] = SmokeFit_DKITest.data(50);
                     obj = @() gpuDKI(bval, bvec);
+
+                case 'NODDI'
+                    [y, ~, bval, bvec] = SmokeFit_NODDITest.data(50);
+                    obj = @() gpuNODDI(bval, bvec);
 
                 case 'mcmicro'
                     Nsample = 8; bval = [0, 0.5, 1, 2];
