@@ -22,6 +22,7 @@ Bayesian priors for MCMC (experimental)
 
 askAdam solver
 ^^^^^^^^^^^^^^
+* ``gpuMEAxCaliberSMT`` (experimental) defaults to ``fitting.parameterTransform = 'sine'`` with askAdam (lowest error in the per-model benchmark, :ref:`askadam-parameter-transform`); set ``'sigmoid'`` for earlier results.
 * New opt-in ``fitting.parameterTransform = 'sine'``: :math:`\theta = \text{lb} + (\text{ub}-\text{lb})(\sin z + 1)/2` (MINUIT-style), smooth like ``'sigmoid'`` but approaching a bound much faster; the default ``'sigmoid'`` is unchanged (bitwise-identical output). :ref:`askadam-parameter-transform` now compares the three transforms (strengths, weaknesses, a benchmark).
 * New optimiser ``fitting.optimiser = 'lbfgs'`` (MATLAB ``lbfgsupdate``; options ``lbfgsHistorySize``, ``lbfgsLineSearchMethod``, ``lbfgsMaxNumLineSearchIterations``, ``lbfgsInitialInverseHessianFactor``, default ``'auto'`` = 1/norm of the first gradient). All voxels share one line search and one curvature history; use it with the L2 loss and ``fitting.convergenceStepTol = 0``. It works on simple models (R2\*) but not on models whose parameters differ in sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
 * New opt-in option ``fitting.adamupdateEpsilonScaling = 'voxel'`` (default ``'none'``, unchanged behaviour): the Adam epsilon is divided by the number of voxels in the fit or memory segment. The loss is a mean over voxels, so each voxel's gradient scales with 1/Nvox; with a fixed epsilon, weakly determined parameters stop moving earlier in larger volumes and results depend on the volume size and segmentation. See :ref:`askadam-convergence-epsilon`.
@@ -41,7 +42,7 @@ Model options
 New models
 ^^^^^^^^^^
 * ``gpuIVIM``: bi-exponential intravoxel incoherent motion model (:ref:`supportedmodels-ivim`).
-* ``gpuNODDI``: NODDI with a Watson distribution, fitted to the full signal (with the fibre direction) or, with ``fitting.signalType = 'rotinv'``, to the rotational invariants of order 0 and 2 of each shell; validated against the UCL NODDI toolbox (:ref:`supportedmodels-noddi`).
+* ``gpuNODDI``: NODDI with a Watson distribution, fitted to the full signal (with the fibre direction) or, with ``fitting.signalType = 'rotinv'``, to the rotational invariants of order 0 and 2 of each shell; validated against the UCL NODDI toolbox; in vivo demo ``NODDI/demo_gpuNODDI_invivo.m`` (:ref:`supportedmodels-noddi`).
 * ``gpuMEAxCaliberSMT`` (experimental) moved from ``AxCaliberSMT/sandbox/`` to ``AxCaliberSMT/``: multi-echo AxCaliberSMT, now on the path via ``addpath_gacelle`` (:ref:`supportedmodels-meaxcalibersmt`).
 
 Fixes

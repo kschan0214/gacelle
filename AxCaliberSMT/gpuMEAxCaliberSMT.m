@@ -1493,6 +1493,7 @@ classdef gpuMEAxCaliberSMT < handle
 
                 % askadam
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'sine'; end   % askadam: lowest error in the per-model benchmark (docs: askadam parameter transform)
 
                 if ~isfield(fitting,'regmap');              fitting2.regmap             = 'r';             end
 
