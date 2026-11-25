@@ -7,7 +7,7 @@
 % kchan2@mgh.harvard.edu
 %
 % Date created: 25 November 2026
-% Date modified:
+% Date modified: 25 November 2026 (Demo#2: free-water elimination)
 %
 %% add paths
 addpath('../../gacelle'); addpath_gacelle; % this is the path to 'gacelle' package
@@ -39,6 +39,13 @@ fitting.lossFunction        = 'L2';
 seed = 892396; rng(seed); gpurng(seed);
 out = gpuDTI(bval, bvec).estimate(dwi, mask, [], fitting);
 
+%% Demo#2: free-water elimination (two-compartment model of Hoy et al. 2014; needs at least two b > 0 shells)
+% The tissue tensor is fitted together with the fraction fw of free water (diffusivity fitting.Diso = 3 um2/ms);
+% voxels whose single-tensor MD exceeds fitting.mdreg (2.7 um2/ms) are set to fw = 1 (out_fw.final.derived.freeWaterOnly).
+fitting.freeWater           = true;
+seed = 892396; rng(seed); gpurng(seed);
+out_fw = gpuDTI(bval, bvec).estimate(dwi, mask, [], fitting);
+
 %% plot: tensor metrics (axial slice through the corpus callosum)
 T     = out.final.derived;
 slice = round(size(mask,3) * 0.6);
@@ -50,3 +57,12 @@ end
 % direction-encoded colour FA: |V1| (x red, y green, z blue) weighted by FA
 cfa = abs(squeeze(T.V1(:,:,slice,:))) .* min(T.FA(:,:,slice), 1);
 subplot(1, size(mt,1)+1, size(mt,1)+1); image(rot90(cfa)); axis image off; title('colour FA');
+
+%% plot: single-tensor vs free-water-corrected (tissue) FA and MD, and the free-water fraction
+Tf = out_fw.final.derived;
+figure('Position', [100 100 1400 330]);
+subplot(1,5,1); imagesc(rot90(T.FA(:,:,slice)),  [0 1]); axis image off; colormap gray; colorbar; title('FA, single tensor');
+subplot(1,5,2); imagesc(rot90(Tf.FA(:,:,slice)), [0 1]); axis image off; colormap gray; colorbar; title('FA, tissue (free water removed)');
+subplot(1,5,3); imagesc(rot90(T.MD(:,:,slice)),  [0 3]); axis image off; colormap gray; colorbar; title('MD, single tensor');
+subplot(1,5,4); imagesc(rot90(Tf.MD(:,:,slice)), [0 3]); axis image off; colormap gray; colorbar; title('MD, tissue');
+subplot(1,5,5); imagesc(rot90(out_fw.final.fw(:,:,slice)), [0 1]); axis image off; colormap gray; colorbar; title('free-water fraction fw');

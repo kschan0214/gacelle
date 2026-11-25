@@ -85,6 +85,8 @@ I/O overview
      - Solver used for estimation, 'askadam' (default) | 'mcmc'
    * - fitting.tensorParam
      - Tensor parametrisation, 'elements' (default) | 'MDdeviatoric'
+   * - fitting.freeWater, fitting.Diso, fitting.mdreg
+     - (optional) ``freeWater = true`` adds an isotropic free-water compartment with the fixed diffusivity ``Diso`` (default 3.0 µm²/ms) and the fraction ``fw``; the tensor is then that of the tissue. ``mdreg`` (default 2.7 µm²/ms, ``Inf`` to switch off): voxels whose single-tensor MD exceeds it are set to pure free water. Needs at least two b > 0 shells; see :ref:`dti-free-water`
    * - fitting.parameterTransform
      - askadam bound handling, 'linear' (default for this class) | 'sigmoid' | 'sine'; see :ref:`askadam-parameter-transform`
    * - fitting.start
@@ -123,6 +125,40 @@ I/O overview
    As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.tensorParam``, so construct a new object for each fit with a different solver.
 
 ``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+
+.. _dti-free-water:
+
+Free-water elimination
+^^^^^^^^^^^^^^^^^^^^^^
+
+Partial volume with cerebrospinal fluid (near the ventricles, in the fornix, with atrophy or oedema) raises MD and lowers FA of a single-tensor fit. ``fitting.freeWater = true`` fits the two-compartment model of Hoy et al. (2014):
+
+.. math::
+
+   S = S_0 \left[(1 - f_w)\, e^{-b\, \mathbf{g}^T \mathbf{D}\, \mathbf{g}} + f_w\, e^{-b\, D_{iso}}\right]
+
+with the tissue tensor :math:`\mathbf{D}`, the free-water fraction :math:`f_w` (``fw``, output ``out.<estimate>.fw``) and the fixed free-water diffusivity :math:`D_{iso}` (``fitting.Diso``, default 3.0 µm²/ms, water at 37 °C). FA, MD, AD, RD and V1-V3 in ``out.<estimate>.derived`` are then those of the tissue.
+
+* **Acquisition**: at least two b > 0 shells; with one shell :math:`f_w` and the tissue MD cannot be separated (error ``gpuDTI:freeWaterShells``). Hoy et al. recommend a low and a high shell (about 0.5 and 1-1.5 ms/µm²).
+* **Starting point** (``fitting.start = 'prior'``): the grid search of Hoy et al. For each :math:`f_w` on a grid (steps of 0.05, then 0.01 around the best), the water signal is removed, the tissue tensor is fitted by weighted log-linear least squares, and the :math:`f_w` with the smallest residual of the two-compartment signal is kept. askadam or MCMC then refines all parameters.
+* **Pure free water** (``fitting.mdreg``): where the single-tensor MD exceeds ``mdreg`` (default 2.7 µm²/ms), the voxel is treated as free water: ``fw = 1``, the tissue tensor is 0, and ``out.<estimate>.derived.freeWaterOnly`` flags it, as in DIPY. There the model is degenerate, because an isotropic tissue tensor with an MD near :math:`D_{iso}` fits as well as :math:`f_w = 1`.
+* **Mostly free water**: with :math:`f_w` above about 0.8, little tissue signal is left and the tissue tensor is poorly determined (it may be non-positive definite, ``derived.nonPSD``). Use the tissue metrics where :math:`f_w` is below about 0.7.
+
+.. code-block:: matlab
+
+    fitting                 = struct('solver', 'askadam', 'lossFunction', 'L2');
+    fitting.freeWater       = true;                         % free-water elimination
+    out = gpuDTI(b, bvec).estimate(data, mask, [], fitting);
+    fw  = out.final.fw;                                     % free-water fraction
+    FAt = out.final.derived.FA;                             % tissue FA
+
+.. note::
+   Validation against DIPY 1.8 ``FreeWaterTensorModel`` (Hoy et al.'s method, non-linear least squares), protocol of ds006181 (b = 0, 0.35 and 0.8 ms/µm², 106 volumes), askadam ``'L2'``:
+
+   * Phantom (2000 voxels, :math:`f_w` 0-0.8, tissue MD 0.5-1.0 µm²/ms, FA 0.1-0.8, b = 0 SNR 30), bias / RMSE: :math:`f_w` -0.005 / 0.052 (DIPY -0.003 / 0.050); tissue FA +0.022 / 0.097 (DIPY +0.024 / 0.099); tissue MD +0.010 / 0.137 µm²/ms (DIPY +0.004 / 0.131). A single-tensor fit of the same data: FA -0.188 / 0.236, MD +0.62 / 0.76.
+   * In vivo (5 slices, 20883 voxels): both flag the same 825 voxels as pure free water. In the 19704 voxels where both report a tissue tensor, :math:`f_w`, FA and MD agree to a median difference of about 1e-7 (95% of voxels within 6e-4): both reach the same least-squares solution. The remaining differences are in voxels with :math:`f_w` above about 0.85, where the tissue tensor is undetermined.
+
+Reference: `Hoy, A.R., Koay, C.G., Kecskemeti, S.R., Alexander, A.L., 2014. Optimization of a free water elimination two-compartment model for diffusion tensor imaging. NeuroImage 103, 323-333. <https://doi.org/10.1016/j.neuroimage.2014.09.053>`_
 
 Example
 ^^^^^^^
