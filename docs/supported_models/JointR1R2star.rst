@@ -56,6 +56,8 @@ I/O overview
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'. See note below.                                    |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.parameterTransform| askadam bound handling, 'linear' (default for this class) | 'sigmoid' | 'sine'; see the transform page       |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.start             | Starting point method, 'prior' (default, closed-form) | 'default' | 1xM parameters array                     |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.isWeighted        | Weight the cost by echo intensity, true | false (default = false)                                            |

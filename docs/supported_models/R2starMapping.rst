@@ -56,6 +56,8 @@ I/O overview
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'                                                     |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.parameterTransform| askadam bound handling, 'linear' (default for this class) | 'sigmoid' | 'sine'; see the transform page       |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.start             | Starting point method, 'prior' (default, closed-form) | 1xM parameters array                                 |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.isWeighted        | Weight the cost by echo intensity, true | false (default = false)                                            |
@@ -63,6 +65,9 @@ I/O overview
 | fitting.weightMethod      | Weighting method, '1stecho' (default) | 'norm'                                                               |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.weightPower       | Power order of the weight (default = 2)                                                                      |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.signalMode        | Signal used for the closed-form starting points, 'magnitude' (default, abs) | 'real' (signed, e.g.           |
+|                           | phase-corrected real-valued data). The model is always fitted to ``data`` as given, without abs              |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 
 .. note::

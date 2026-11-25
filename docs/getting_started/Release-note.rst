@@ -22,6 +22,7 @@ Bayesian priors for MCMC (experimental)
 
 askAdam solver
 ^^^^^^^^^^^^^^
+* **Behaviour change:** ``gpuR2starMapping`` and ``gpuJointR1R2starMapping`` (and the new ``gpuDTI``, ``gpuDKI``) default to ``fitting.parameterTransform = 'linear'`` with askAdam. In a benchmark of every model class, these models reached the same accuracy with ``'linear'`` as with ``'sigmoid'`` at convergence, and converged much faster (R2*: median error 0.013 vs 0.187 of the parameter range at 300 iterations). Set ``fitting.parameterTransform = 'sigmoid'`` to reproduce earlier results. The multi-compartment models keep ``'sigmoid'``, which gave the lowest error there (:ref:`askadam-parameter-transform`).
 * New optimiser ``fitting.optimiser = 'lbfgs'`` (MATLAB ``lbfgsupdate``; options ``lbfgsHistorySize``, ``lbfgsLineSearchMethod``, ``lbfgsMaxNumLineSearchIterations``, ``lbfgsInitialInverseHessianFactor``, default ``'auto'`` = 1/norm of the first gradient). All voxels share one line search and one curvature history; use it with the L2 loss and ``fitting.convergenceStepTol = 0``. It works on simple models (R2\*) but not on models whose parameters differ in sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
 * New opt-in option ``fitting.adamupdateEpsilonScaling = 'voxel'`` (default ``'none'``, unchanged behaviour): the Adam epsilon is divided by the number of voxels in the fit or memory segment. The loss is a mean over voxels, so each voxel's gradient scales with 1/Nvox; with a fixed epsilon, weakly determined parameters stop moving earlier in larger volumes and results depend on the volume size and segmentation. See :ref:`askadam-convergence-epsilon`.
 
@@ -40,6 +41,8 @@ Model options
 New model
 ^^^^^^^^^
 * ``gpuIVIM``: bi-exponential intravoxel incoherent motion model (:ref:`supportedmodels-ivim`).
+* ``gpuDTI``: diffusion tensor model fitted to the signal (askadam, MH, ensemble, ``mcmc_bayes``), so real-valued data with negative values can be used; parametrisation by the 6 tensor elements or by MD and 5 deviatoric terms (``fitting.tensorParam = 'MDdeviatoric'``, for a population prior on MD); tensor metrics in ``out.<estimate>.derived`` (e.g. ``out.final.derived``), with the three eigenvectors V1-V3; in vivo demo ``DTI/demo_gpuDTI_invivo.m`` (:ref:`supportedmodels-dti`). ``gpuDTI`` and ``gpuDKI`` default to ``fitting.tol = 0`` and ``convergenceGradTol = 0`` (askadam's absolute thresholds are above the normalised L2 loss at high SNR).
+* ``gpuDKI``: diffusion kurtosis model fitted to the signal (askadam, MH, ensemble, ``mcmc_bayes``), 6 diffusion and 15 kurtosis tensor elements; MK, AK, RK and the DTI metrics in ``out.<estimate>.derived``; with askadam, an opt-in constraint (:math:`D_{app} \geq 0`, :math:`0 \leq K_{app} \leq 3/(b_{max} D_{app})`, ``fitting.constraint``) and an opt-in joint TV of the kurtosis tensor (``fitting.TVtype = 'joint'``) and an opt-in noise-normalised TV ``lambda`` (``fitting.TVnormalise``) against black voxels in the kurtosis maps; in vivo demo ``DKI/demo_gpuDKI_invivo.m`` (:ref:`supportedmodels-dki`).
 * ``gpuMEAxCaliberSMT`` (experimental) moved from ``AxCaliberSMT/sandbox/`` to ``AxCaliberSMT/``: multi-echo AxCaliberSMT, now on the path via ``addpath_gacelle`` (:ref:`supportedmodels-meaxcalibersmt`).
 
 Fixes

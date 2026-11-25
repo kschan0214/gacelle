@@ -46,7 +46,9 @@ classdef AskadamEpsilonScalingTest < matlab.unittest.TestCase
             gacelletest.assumeGPU(testCase);
             [y, mask, te] = AskadamEpsilonScalingTest.data(1);
             yR = repmat(y, [1 1 4 1]); mR = repmat(mask, [1 1 4]);
-            f = struct('solver','askadam','start','default','iteration',2000,'adamupdateEpsilonScaling','voxel');
+            % transform pinned to 'sigmoid' (gpuR2starMapping's default before 25 Nov 2026): with 'linear' the volume
+            % dependence is 0.03 1/s (about 0.1% of the R2* range), above this tight threshold; the test is about epsilon
+            f = struct('solver','askadam','start','default','iteration',2000,'adamupdateEpsilonScaling','voxel','parameterTransform','sigmoid');
             r1 = gather(gpuR2starMapping(te).estimate(y,  mask, f).final.R2star);
             rR = gather(gpuR2starMapping(te).estimate(yR, mR,   f).final.R2star);
             d  = abs(rR - repmat(r1, [1 1 4]));

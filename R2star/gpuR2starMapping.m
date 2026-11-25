@@ -281,8 +281,8 @@ classdef gpuR2starMapping < handle
                 switch lower(fitting.start)
                     case 'prior'
                         % using maximum likelihood method to estimate starting points
-                        x0 = this.estimate_prior(y);
-    
+                        x0 = this.estimate_prior(y,fitting.signalMode);
+
                     case 'default'
                         % use fixed points
                         fprintf('Using default starting points for all voxels at [%s]: [%s]\n', cell2str(this.modelParams),replace(num2str(this.startPoint(:).',' %.2f'),' ',','));
@@ -305,7 +305,10 @@ classdef gpuR2starMapping < handle
         end
 
         % closed-form solution to estimate better starting points
-        function pars0 = estimate_prior(this,data)
+        function pars0 = estimate_prior(this,data,signalMode)
+        % signalMode: 'magnitude' (default) uses abs(data); 'real' uses real(data), keeping the sign
+
+            if nargin < 3 || isempty(signalMode); signalMode = 'magnitude'; end
 
             dims = size(data,1:3);
 
@@ -317,12 +320,18 @@ classdef gpuR2starMapping < handle
             
             start = tic;
             % R2* closed-form solution
-            R2s0            = this.R2star_trapezoidal(mean(abs(data),5),this.te);
+            if strcmpi(signalMode,'real')
+                R2s0        = this.R2star_trapezoidal(mean(real(data),5),this.te,'real');
+                M00         = real(data(:,:,:,1));      % negative values are clipped to lb by determine_x0
+            else
+                R2s0        = this.R2star_trapezoidal(mean(abs(data),5),this.te);
+                M00         = abs(data(:,:,:,1));
+            end
             mask_valid = and(~isnan(R2s0),~isinf(R2s0));
-            R2s0(mask_valid == 0) = this.lb(3); R2s0(R2s0<this.lb(2)) = this.lb(3); R2s0(R2s0>this.ub(2)) = this.ub(2);
+            R2s0(mask_valid == 0) = this.lb(2); R2s0(R2s0<this.lb(2)) = this.lb(2); R2s0(R2s0>this.ub(2)) = this.ub(2);
 
             % always follow the order specified in the beginning of the file
-            pars0.(this.modelParams{1}) = single(abs(data(:,:,:,1))); 
+            pars0.(this.modelParams{1}) = single(M00);
             pars0.(this.modelParams{2}) = single(R2s0);
 
             ET  = duration(0,0,toc(start),'Format','hh:mm:ss');
@@ -448,9 +457,18 @@ classdef gpuR2starMapping < handle
         
         end
 
-        function [R2star,S0] = R2star_trapezoidal(img,te)
-            % disgard phase information
-            img = double(abs(img));
+        function [R2star,S0] = R2star_trapezoidal(img,te,signalMode)
+            % signalMode: 'magnitude' (default) discards the phase (abs);
+            %             'real' uses real(img) and keeps the sign (e.g. phase-corrected real-valued data)
+            if nargin < 3 || isempty(signalMode); signalMode = 'magnitude'; end
+            switch lower(signalMode)
+                case 'magnitude'
+                    img = double(abs(img));
+                case 'real'
+                    img = double(real(img));
+                otherwise
+                    error('gpuR2starMapping:signalMode', 'signalMode must be ''magnitude'' or ''real''.');
+            end
             te  = double(te);
             
             dims = size(img);
@@ -491,6 +509,7 @@ classdef gpuR2starMapping < handle
 
                 % askadam
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
 
             end
 
@@ -499,6 +518,10 @@ classdef gpuR2starMapping < handle
             if ~isfield(fitting,'isWeighted');          fitting2.isWeighted     = false;            end
             if ~isfield(fitting,'weightPower');         fitting2.weightPower    = 2;                end
             if ~isfield(fitting,'start');               fitting2.start          = 'prior';          end
+            if ~isfield(fitting,'signalMode');          fitting2.signalMode     = 'magnitude';      end
+            if ~any(strcmpi(fitting2.signalMode,{'magnitude','real'}))
+                error('gpuR2starMapping:signalMode', 'fitting.signalMode must be ''magnitude'' or ''real''.');
+            end
 
         end
 
