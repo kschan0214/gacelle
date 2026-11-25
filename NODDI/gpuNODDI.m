@@ -200,6 +200,10 @@ classdef gpuNODDI < handle
         %                     'sigmoid' the gradient vanishes near a bound, and fractions near 0 (fiso) converge slowly
         %   .start          : 'prior' (default: grid search over ficvf, ODI, fiso; 'full' also the fibre direction
         %                     of a log-linear DTI fit) | 'default' | 1xM array
+        %   .priorGrid      : ('full', start 'prior') signal used by the grid search: 'rotinv' (default; the order-0
+        %                     and order-2 invariants of each shell, one forward call for the whole grid, much faster;
+        %                     falls back to 'full' without b = 0 volumes or with < 6 directions in a shell) | 'full'
+        %                     (the signal with the DTI fibre direction of each voxel)
         %   .tol            : askadam stop when the loss is below tol; default 0 here (the normalised L2 loss can
         %                     be below askadam's generic 1e-3 from the start)
         % pars0     : structure of starting points, one field per model parameter (optional)
@@ -353,6 +357,11 @@ classdef gpuNODDI < handle
             data(~repmat(mask, [1 1 1 size(data,4)])) = 0;
         end
 
+        % true if the design supports the rotational invariants (b = 0 volumes, at least 6 directions per shell)
+        function ok = rotinv_design_ok(this)
+            ok = any(this.shellIdx == 0) && ~isempty(this.shell) && all(arrayfun(@(k) nnz(this.shellIdx == k) >= 6, 1:numel(this.shell)));
+        end
+
         % 'rotinv' requires b = 0 volumes and at least 6 directions per shell
         function check_rotinv_design(this)
             if ~any(this.shellIdx == 0)
@@ -473,10 +482,21 @@ classdef gpuNODDI < handle
                 bad  = ~all(isfinite(mu), 1); mu(:, bad) = repmat([0;0;1], 1, nnz(bad));
                 mu(:, mu(3,:) < 0) = -mu(:, mu(3,:) < 0);
                 vals.theta = acos(min(max(mu(3,:), -1), 1)); vals.phi = atan2(mu(2,:), mu(1,:)); vals.S0 = ones(1, numel(iv));
-                th = gpuArray(single(vals.theta)); ph = gpuArray(single(vals.phi));
-                for k = 1:numel(gf)
-                    s = this.FWD(struct('S0', 1, 'ficvf', gf(k), 'fiso', gi(k), 'ODI', go(k), 'theta', th, 'phi', ph));
-                    r = gather(sum((s - Yg).^2, 1)); upd = r < best; best(upd) = r(upd); bi(upd) = k;
+                if strcmpi(fitting.priorGrid, 'rotinv') && this.rotinv_design_ok()
+                    % grid on the rotational invariants of the data (fast: one forward call for the whole grid); the
+                    % fibre direction comes from the DTI fit above
+                    Yi = this.invariants(y, mask); Yi = reshape(Yi, [], size(Yi, 4)).';
+                    Yi = gpuArray(single(Yi(:, iv)));                                     % [2K, Nm]
+                    s  = this.FWD(struct('ficvf', gf(:).', 'fiso', gi(:).', 'ODI', go(:).'));    % [2K, Ngrid]
+                    for k = 1:numel(gf)
+                        r = gather(sum((s(:, k) - Yi).^2, 1)); upd = r < best; best(upd) = r(upd); bi(upd) = k;
+                    end
+                else
+                    th = gpuArray(single(vals.theta)); ph = gpuArray(single(vals.phi));
+                    for k = 1:numel(gf)
+                        s = this.FWD(struct('S0', 1, 'ficvf', gf(k), 'fiso', gi(k), 'ODI', go(k), 'theta', th, 'phi', ph));
+                        r = gather(sum((s - Yg).^2, 1)); upd = r < best; best(upd) = r(upd); bi(upd) = k;
+                    end
                 end
             end
             vals.ficvf = gf(bi); vals.fiso = gi(bi); vals.ODI = go(bi);
@@ -638,6 +658,10 @@ classdef gpuNODDI < handle
             end
             if ~isfield(fitting,'start');       fitting2.start      = 'prior';  end
             if ~isfield(fitting,'signalType');  fitting2.signalType = 'full';   end
+            if ~isfield(fitting,'priorGrid');   fitting2.priorGrid  = 'rotinv'; end
+            if ~any(strcmpi(fitting2.priorGrid, {'rotinv', 'full'}))
+                error('gpuNODDI:priorGrid', 'fitting.priorGrid must be ''rotinv'' or ''full'' (got ''%s'').', fitting2.priorGrid);
+            end
             if ~isfield(fitting,'rotinvWeights'); fitting2.rotinvWeights = 'inverseVariance'; end
             if ~any(strcmpi(fitting2.rotinvWeights, {'inverseVariance', 'uniform'}))
                 error('gpuNODDI:rotinvWeights', 'fitting.rotinvWeights must be ''inverseVariance'' or ''uniform'' (got ''%s'').', fitting2.rotinvWeights);
