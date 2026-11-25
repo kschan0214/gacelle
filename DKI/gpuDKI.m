@@ -2,6 +2,8 @@ classdef gpuDKI < handle
 % Kwok-Shing Chan @ MGH
 % kchan2@mgh.harvard.edu
 % Date created: 24 November 2026
+% Date modified: 25 November 2026 (opt-in joint TV of the kurtosis tensor, fitting.TVtype; normalised TV lambda,
+%                fitting.TVnormalise; tol defaults)
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
@@ -48,6 +50,11 @@ classdef gpuDKI < handle
         b;          % [Nb,1] b-values [ms/um2]
         g;          % [Nb,3] unit gradient directions (zeros where b = 0)
         G4;         % [Nb,15] multiplicity-weighted 4th-order products of g, order of the W parameters
+    end
+
+    properties (GetAccess = public, SetAccess = protected)
+    % ===== RUN STATE =====
+        TVscale = [];       % data-loss scale of the last normalised-TV fit (one value per segment), see fitting.TVnormalise
     end
 
     properties (Constant)
@@ -164,8 +171,22 @@ classdef gpuDKI < handle
         %   .solver         : 'askadam' (default) | 'mcmc'
         %   .tensorParam    : 'elements' (default) | 'MDdeviatoric' (diffusion tensor part, as gpuDTI)
         %   .start          : 'prior' (default, weighted log-linear DKI fit of the positive signal) | 'default' | 1xM
+        %   .tol            : askadam stop when the loss is below tol; default 0 here (the normalised L2 loss is
+        %                     below askadam's generic 1e-3 from the start at a b = 0 SNR above ~30)
         %   .lambda, .regmap, .TVmode : askadam spatial TV regularisation (see askadam); regmap = 'W' is short for the
         %                     15 kurtosis elements (a scalar lambda is then used for each)
+        %   .constraint     : (askadam, opt-in) struct('lambda', 0, 'Ndir', 64, 'isKmax', true), see constraint_regulariser
+        %   .TVnormalise    : (askadam, opt-in) false (default) | true: the TV lambda is multiplied by the median
+        %                     per-voxel data loss of a voxel-wise pre-fit (same settings without TV, at most
+        %                     TVprefitIteration iterations; also the starting point), so that lambda does not depend on
+        %                     the noise level, the protocol or the loss function. out.TVscale reports the scale.
+        %   .TVtype         : (askadam, regmap = 'W') 'element' (default: askadam TV, an L1 norm of each kurtosis
+        %                     element separately) | 'joint': one smoothed norm of the spatial gradient of the whole
+        %                     kurtosis tensor (elements weighted by their multiplicity, independent of the scanner frame),
+        %                     see joint_tv_cost; lambda is then a scalar
+        %   .TVepsilon      : ('joint') smoothing of the norm at zero gradient, default 1e-3
+        %   .TVscale        : (with TVnormalise) data-loss scale to use instead of the pre-fit
+        %   .TVprefitIteration : (with TVnormalise) maximum iterations of the pre-fit, default 500
         % pars0     : structure of starting points, one field per model parameter (optional)
         %
         % Output
@@ -204,6 +225,7 @@ classdef gpuDKI < handle
 
             fitting = mcmc_bayes.voxel_maps_to_fitting(fitting, voxelMaps, mask, signalScale);
             [seg,NSegment] = utils.find_optimal_segment_3D(this, data, mask, fitting, extraData);
+            this.TVscale = [];                                          % drop the values of the memory probe
             if strcmpi(fitting.solver,'mcmc') && strcmpi(fitting.mcmcClass,'mcmc_bayes') && NSegment > 1 && mcmc_bayes.needs_single_segment(fitting)
                 error('gpuDKI:singleSegment', ...
                     ['The mcmc_bayes prior couples voxels (free hierarchical or MRF) and needs the whole volume in one ' ...
@@ -225,6 +247,7 @@ classdef gpuDKI < handle
             end
             out.mask        = mask;
             out.signalScale = signalScale;
+            if ~isempty(this.TVscale); out.TVscale = this.TVscale; end
 
             % tensor metrics of each point estimate
             switch fitting.solver
@@ -274,7 +297,43 @@ classdef gpuDKI < handle
 
             switch fitting.solver
                 case 'askadam'
-                    out         = askadam().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting.solver, fitting);
+                    if fitting.TVnormalise && any(cellfun(@(l) any(l(:) > 0), fitting.lambda))
+                        % opt-in normalised TV lambda: lambda x data-loss scale of a voxel-wise pre-fit (also the start)
+                        scale = fitting.TVscale;
+                        if isempty(scale)
+                            fit0 = fitting; fit0.lambda = num2cell(zeros(1, numel(fitting.lambda))); fit0.TVnormalise = false;
+                            fit0.iteration = min(fitting.iteration, fitting.TVprefitIteration); fit0.outputFilename = [];
+                            disp('Normalised TV: voxel-wise pre-fit for the data-loss scale and the starting point');
+                            out0  = this.fit(data, mask, fit0, extraData, pars0);
+                            scale = this.residual_scale(data, mask, out0.final, fitting.lossFunction);
+                            for km = 1:numel(this.modelParams)
+                                if isfield(out0.final, this.modelParams{km}); pars0.(this.modelParams{km}) = single(gather(out0.final.(this.modelParams{km}))); end
+                            end
+                            pars0 = mcmc.set_boundary(pars0, fitting.ub, fitting.lb);
+                        end
+                        this.TVscale(end+1) = scale;
+                        fprintf('Normalised TV: data-loss scale %.4g, lambda %s -> %s\n', scale, mat2str(cell2mat(fitting.lambda(1)), 3), mat2str(cell2mat(fitting.lambda(1)) * scale, 3));
+                        fitting.lambda = cellfun(@(l) l * scale, fitting.lambda, 'UniformOutput', false);
+                    end
+                    if strcmpi(fitting.TVtype, 'joint') && any(cellfun(@(l) any(l(:) > 0), fitting.lambda))
+                        % opt-in joint TV of the kurtosis tensor (+ constraint), see dki_regulariser; askadam's
+                        % element-wise TV is switched off (its lambda moves to the joint term)
+                        wJ      = fitting.lambda{1};
+                        fitting.lambda = num2cell(zeros(1, numel(fitting.lambda)));
+                        tvInput = {mask, fitting.lambda, fitting.regmap, fitting.TVmode, fitting.voxelSize};
+                        kc      = this.setup_constraint(fitting);
+                        kc.jtv  = struct('weight', wJ, 'epsilon', fitting.TVepsilon, 'TVmode', fitting.TVmode, ...
+                                         'voxelSize', fitting.voxelSize, 'mask', mask);
+                        out     = askadam().optimisation(data, mask, w, pars0, fitting, {@this.FWD, @gpuDKI.dki_regulariser}, ...
+                                                         {{fitting.solver, fitting}, {tvInput, kc}});
+                    elseif fitting.constraint.lambda > 0
+                        % opt-in constraint penalty (+ TV if fitting.lambda > 0), see constraint_regulariser
+                        tvInput = {mask, fitting.lambda, fitting.regmap, fitting.TVmode, fitting.voxelSize};
+                        out     = askadam().optimisation(data, mask, w, pars0, fitting, {@this.FWD, @gpuDKI.constraint_regulariser}, ...
+                                                         {{fitting.solver, fitting}, {tvInput, this.setup_constraint(fitting)}});
+                    else
+                        out     = askadam().optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting.solver, fitting);
+                    end
                 case 'mcmc'
                     fitting.xStepSize = this.step;
                     out         = feval(fitting.mcmcClass).optimisation(data, mask, w, pars0, fitting, @this.FWD, fitting.solver, fitting);
@@ -445,6 +504,35 @@ classdef gpuDKI < handle
 
         end
 
+        % directions and b_max of the opt-in constraint penalty (fitting.constraint)
+        function kc = setup_constraint(this, fitting)
+            c   = fitting.constraint;
+            Nd  = c.Ndir;                                           % half sphere (Kapp and Dapp are antipodally symmetric)
+            k   = (0:Nd-1).' + 0.5; th = acos(1 - k/Nd); ph = pi * (1 + sqrt(5)) * k;
+            n   = [sin(th).*cos(ph), sin(th).*sin(ph), cos(th)];
+            kc  = struct('lambda', c.lambda, 'isKmax', c.isKmax, 'bmax', max(this.b), 'loss', lower(fitting.lossFunction), ...
+                         'n', gpuArray(single(n)), 'G4', gpuArray(single(gpuDKI.g4products(n))));
+        end
+
+        % median over voxels of the per-voxel data loss of a point estimate (same norm as fitting.lossFunction), for the
+        % normalised joint-TV lambda. data: normalised data [x,y,z,Nb] (as passed to fit); est: maps [x,y,z].
+        function s = residual_scale(this, data, mask, est, lossFunction)
+            mask = mask > 0; Nb = size(data, 4);
+            p = struct();
+            for km = 1:numel(this.modelParams)
+                f = this.modelParams{km};
+                if isfield(est, f); v = gather(est.(f)); p.(f) = reshape(single(v(mask)), 1, []); end
+            end
+            Y = reshape(gather(single(data)), [], Nb); Y = Y(mask(:), :).';        % [Nb,Nv]
+            r = double(gather(this.FWD(p))) - double(Y);
+            switch lower(lossFunction)
+                case {'l1', 'huber'};   v = mean(abs(r), 1);
+                case 'mse';             v = 0.5 * mean(r.^2, 1);
+                otherwise;              v = mean(r.^2, 1);                         % 'l2'
+            end
+            s = median(v, 'omitnan');
+        end
+
     end
 
     methods(Static)
@@ -541,6 +629,73 @@ classdef gpuDKI < handle
             K    = md.^2 .* Wapp ./ max(Dapp, 1e-6).^2;
         end
 
+        % opt-in constraint penalty (askadam): Dapp >= 0, Kapp >= 0 and (isKmax) Kapp <= 3 / (bmax Dapp), the constraints
+        % of MRtrix dwi2tensor -constrain, over kc.n directions (W(n) = sum W_ijkl n_i n_j n_k n_l, Kapp = MD^2 W(n) / Dapp^2).
+        % Each violation is converted to the (normalised) signal error it causes at bmax, to first order:
+        %   Dapp < 0          : bmax * max(-Dapp, 0)
+        %   Kapp < 0          : (bmax^2 / 6) * MD^2 * max(-W(n), 0)
+        %   Kapp > 3/(bmax D) : (bmax^2 / 6) * max(MD^2 W(n) - 3 Dapp / bmax, 0)
+        % and penalised with the norm of the data-fidelity loss (kc.loss: |.| for 'L1' / 'huber', (.)^2 for 'L2', (.)^2/2
+        % for 'mse'), so that lambda = 1 weighs a violation like a residual of the same size, for any loss and noise level.
+        % loss = TV term + lambda * mean over voxels and directions of the sum of the three terms.
+        function loss = constraint_regulariser(parameters, tvInput, kc)
+            loss = spatial_total_variation(parameters, tvInput{:});
+            p    = @(f) reshape(parameters.(f), 1, []);
+            if isfield(parameters, 'MD')
+                MD = p('MD'); Dxx = MD + p('dDxx'); Dyy = MD + p('dDyy'); Dzz = MD - p('dDxx') - p('dDyy');
+            else
+                Dxx = p('Dxx'); Dyy = p('Dyy'); Dzz = p('Dzz'); MD = (Dxx + Dyy + Dzz) ./ 3;
+            end
+            nx = kc.n(:,1); ny = kc.n(:,2); nz = kc.n(:,3);
+            Dapp = nx.^2 .* Dxx + ny.^2 .* Dyy + nz.^2 .* Dzz + 2 .* nx .* ny .* p('Dxy') + 2 .* nx .* nz .* p('Dxz') + 2 .* ny .* nz .* p('Dyz');
+            Wn   = 0;
+            for k = 1:15; Wn = Wn + kc.G4(:,k) .* p(gpuDKI.Wnames{k}); end           % [Nd, Nv]
+            c2   = kc.bmax.^2 ./ 6;
+            e    = {kc.bmax .* max(-Dapp, 0), c2 .* MD.^2 .* max(-Wn, 0)};              % signal-equivalent violations
+            if kc.isKmax
+                e{end+1} = c2 .* max(MD.^2 .* Wn - 3 .* Dapp ./ kc.bmax, 0);
+            end
+            v = 0;
+            for k = 1:numel(e)
+                switch kc.loss
+                    case {'l1', 'huber'}; v = v + e{k};
+                    case 'mse';           v = v + 0.5 .* e{k}.^2;
+                    otherwise;            v = v + e{k}.^2;                               % 'l2'
+                end
+            end
+            loss = loss + kc.lambda .* mean(v, 'all');
+        end
+
+        % askadam regulariser with the opt-in joint TV: constraint (if kc.lambda > 0; askadam's TV term is zero here) +
+        % kc.jtv.weight * joint_tv_cost of the 15 kurtosis elements
+        function loss = dki_regulariser(parameters, tvInput, kc)
+            if kc.lambda > 0
+                loss = gpuDKI.constraint_regulariser(parameters, tvInput, kc);
+            else
+                loss = spatial_total_variation(parameters, tvInput{:});
+            end
+            loss = loss + kc.jtv.weight .* gpuDKI.joint_tv_cost(parameters, kc.jtv.mask, kc.jtv.voxelSize, kc.jtv.TVmode, kc.jtv.epsilon);
+        end
+
+        % joint (vectorial) TV of the kurtosis tensor: mean over the mask of
+        %   sqrt( sum_e m_e sum_d |D_d W_e / h_d|^2 + epsilon^2 ) - epsilon
+        % D_d: forward differences masked as askadam.gradient_operator / reg_TV; m_e: multiplicity of element e
+        % (1/4/6/12), so that sum_e m_e W_e^2 is the squared Frobenius norm of the full tensor and the cost does not
+        % depend on the orientation of the scanner frame; one norm over all elements and directions (the elements share
+        % their edges); epsilon smooths the norm at zero gradient (differentiable for Adam).
+        function cost = joint_tv_cost(parameters, mask, voxelSize, TVmode, epsilon)
+            mask = mask > 0;
+            S    = 0;
+            for k = 1:15
+                f = gpuDKI.Wnames{k}; img = parameters.(f);
+                if ~isequal(size(img, 1:3), size(mask, 1:3)); img = utils.reshape_GD2ND(img, mask); end
+                G = mask .* askadam.gradient_operator(img, voxelSize, TVmode);
+                S = S + gpuDKI.Wmult(k) .* sum(G.^2, 4);
+            end
+            v    = sqrt(S + epsilon.^2) - epsilon;
+            cost = sum(v .* mask, 'all') ./ max(nnz(mask), 1);
+        end
+
         % check and set default fitting algorithm parameters
         function fitting2 = check_set_default(fitting)
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
@@ -554,6 +709,9 @@ classdef gpuDKI < handle
             end
             if strcmpi(fitting.solver,'askadam')
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
+                if ~isfield(fitting,'tol');                fitting2.tol = 0;                end   % askadam's 1e-3 is an absolute loss: the normalised L2 loss is below it at SNR > ~30
+                if ~isfield(fitting,'convergenceGradTol'); fitting2.convergenceGradTol = 0; end   % absolute; too large for the normalised L2 loss
                 if ~isfield(fitting,'regmap');      fitting2.regmap = {'S0'};           end
                 if ~iscell(fitting2.regmap);        fitting2.regmap = cellstr(fitting2.regmap); end
                 if ~iscell(fitting2.lambda);        fitting2.lambda = num2cell(fitting2.lambda); end
@@ -568,6 +726,39 @@ classdef gpuDKI < handle
             if ~isfield(fitting,'start');       fitting2.start       = 'prior';     end
             if ~isfield(fitting,'tensorParam'); fitting2.tensorParam = 'elements';  end
             gpuDKI.contract(fitting2.tensorParam);
+            % opt-in constraint penalty (askadam only): Dapp >= 0, 0 <= Kapp [<= 3 / (bmax Dapp)] over Ndir directions
+            cDef = struct('lambda', 0, 'Ndir', 64, 'isKmax', true);
+            if ~isfield(fitting,'constraint') || ~isstruct(fitting.constraint); fitting2.constraint = struct(); end
+            for f = fieldnames(cDef).'
+                if ~isfield(fitting2.constraint, f{1}); fitting2.constraint.(f{1}) = cDef.(f{1}); end
+            end
+            if fitting2.constraint.lambda < 0
+                error('gpuDKI:constraintLambda', 'fitting.constraint.lambda must be >= 0.');
+            end
+            if fitting2.constraint.lambda > 0 && ~strcmpi(fitting2.solver, 'askadam')
+                warning('gpuDKI:constraintSolver', 'fitting.constraint is used by askadam only; ignored for mcmc.');
+            end
+            % opt-in normalised TV lambda (askadam only), see fit
+            if ~isfield(fitting2, 'TVnormalise'); fitting2.TVnormalise = false; end
+            if ~isfield(fitting2, 'TVscale');     fitting2.TVscale     = [];    end
+            if ~isfield(fitting2, 'TVprefitIteration'); fitting2.TVprefitIteration = 500; end    % s within 1 %, maps within 1/15 of the TV effect (development/dki_jtv/prefit_test)
+            if ~isfield(fitting2, 'TVtype');      fitting2.TVtype      = 'element'; end
+            if ~isfield(fitting2, 'TVepsilon');   fitting2.TVepsilon   = 1e-3;  end
+            if ~any(strcmpi(fitting2.TVtype, {'element', 'joint'}))
+                error('gpuDKI:TVtype', 'fitting.TVtype must be ''element'' or ''joint'' (got ''%s'').', fitting2.TVtype);
+            end
+            if strcmpi(fitting2.TVtype, 'joint') && strcmpi(fitting2.solver, 'askadam')
+                if ~isequal(sort(fitting2.regmap(:)), sort(gpuDKI.Wnames(:)))
+                    error('gpuDKI:TVtypeRegmap', 'fitting.TVtype = ''joint'' needs fitting.regmap = ''W'' (the 15 kurtosis elements).');
+                end
+                if numel(unique(cellfun(@(l) l(1), fitting2.lambda))) > 1
+                    error('gpuDKI:TVtypeLambda', 'fitting.TVtype = ''joint'' uses one lambda for the whole tensor.');
+                end
+            end
+            if fitting2.TVnormalise && ~strcmpi(fitting2.solver, 'askadam')
+                warning('gpuDKI:TVnormaliseSolver', 'fitting.TVnormalise is used by askadam only; ignored for mcmc.');
+                fitting2.TVnormalise = false;
+            end
 
         end
 
