@@ -85,6 +85,8 @@ I/O overview
      - Solver used for estimation, 'askadam' (default) | 'mcmc'
    * - fitting.tensorParam
      - Tensor parametrisation, 'elements' (default) | 'MDdeviatoric'
+   * - fitting.parameterTransform
+     - askadam bound handling, 'linear' (default for this class) | 'sigmoid' | 'sine'; see :ref:`askadam-parameter-transform`
    * - fitting.start
      - Starting point method, 'prior' (default, weighted log-linear fit of the positive signal) | 'default' | 1xM parameters array
    * - pars0
@@ -99,7 +101,7 @@ I/O overview
    * - out.final / out.median, out.mean, ...
      - Parameter maps of the chosen parametrisation (askadam / mcmc)
    * - out.<estimate>.derived
-     - Tensor metrics of each point estimate: ``out.final.derived`` and ``out.min.derived`` (askadam), ``out.mean.derived``, ``out.median.derived``, ``out.mode.derived`` (mcmc, those in ``fitting.metric``): MD, AD, RD [um2/ms], FA, V1 [x,y,z,3], eigenvalues L [x,y,z,3], the 6 elements and nonPSD
+     - Tensor metrics of each point estimate: ``out.final.derived`` and ``out.min.derived`` (askadam), ``out.mean.derived``, ``out.median.derived``, ``out.mode.derived`` (mcmc, those in ``fitting.metric``): MD, AD, RD [um2/ms], FA, V1, V2, V3 [x,y,z,3] (eigenvectors of L1, L2, L3), eigenvalues L [x,y,z,3], the 6 elements and nonPSD
    * - out.signalScale
      - Mean b = 0 signal used to normalise the data
    * - out.mask
@@ -128,6 +130,11 @@ Example
 Example script for noise propagation (real-valued data, SNR 10), compared with the log-linear start:
 
 .. literalinclude:: ../../DTI/demo_noise_propagation.m
+    :language: matlab
+
+Example script for in vivo data (public demo data ds006181):
+
+.. literalinclude:: ../../DTI/demo_gpuDTI_invivo.m
     :language: matlab
 
 Bayesian priors (experimental)

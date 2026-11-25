@@ -101,6 +101,8 @@ classdef SmokeFit_DTITest < matlab.unittest.TestCase
             testCase.verifyEqual(double(T.AD), 1.7, 'AbsTol', 1e-5);
             testCase.verifyEqual(double(T.RD), 0.35, 'AbsTol', 1e-5);
             testCase.verifyEqual(abs(double(squeeze(T.V1)).' * R(:,1)), 1, 'AbsTol', 1e-5);
+            testCase.verifyEqual(abs(double(squeeze(T.V2)).' * R(:,2)), 1, 'AbsTol', 1e-5);
+            testCase.verifyEqual(abs(double(squeeze(T.V3)).' * R(:,3)), 1, 'AbsTol', 1e-5);
             testCase.verifyFalse(T.nonPSD);
         end
     end

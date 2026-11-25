@@ -160,6 +160,8 @@ classdef gpuDTI < handle
         %                     dDyy, Dxy, Dxz, Dyz)
         %   .start          : starting points, 'prior' (default, weighted log-linear fit of the positive signal) |
         %                     'default' | 1xM array
+        %   .tol            : askadam stop when the loss is below tol; default 0 here (the normalised L2 loss is
+        %                     below askadam's generic 1e-3 from the start at a b = 0 SNR above ~30)
         %   (see askadam/mcmc for the solver options; fitting.mcmcClass = 'mcmc_bayes' for the experimental Bayesian
         %    priors)
         % pars0     : structure of starting points, one field per model parameter (optional)
@@ -172,7 +174,7 @@ classdef gpuDTI < handle
         %   .mask        : final signal mask
         %   .<estimate>.derived : tensor metrics of each point estimate (out.final.derived and out.min.derived for
         %                  askadam; out.mean/.median/.mode.derived for mcmc, as requested in fitting.metric): MD, AD,
-        %                  RD [um2/ms], FA, V1 [x,y,z,3], eigenvalues L [x,y,z,3], the 6 elements, nonPSD (a negative
+        %                  RD [um2/ms], FA, V1, V2, V3 [x,y,z,3], eigenvalues L [x,y,z,3], the 6 elements, nonPSD (a negative
         %                  eigenvalue). For mcmc these are functions of the posterior summary of the tensor
         %                  parameters, not posterior summaries of the metrics.
         %
@@ -495,7 +497,7 @@ classdef gpuDTI < handle
         %%  Signal related functions
 
         % Forward model
-        function s = FWD(this, pars, solver, fitting) %#ok<INUSD>
+        function s = FWD(this, pars, solver, fitting) 
         % pars fields are [1,Nv] (askadam, mcmc 'MH') or [1,Nv,Nwalker] (mcmc 'ensemble');
         % s is [Nb,Nv] or [Nb,Nv,Nwalker] accordingly. The parametrisation is read from the field names (MD present:
         % 'MDdeviatoric'). Without S0 (e.g. mcmc_bayes with S0Param = 'S0') the amplitude is 1.
@@ -553,7 +555,8 @@ classdef gpuDTI < handle
         function T = tensor_metrics(est, mask)
         % est  : structure with S0 and the 6 elements (Dxx..Dyz) or MD, dDxx, dDyy, Dxy, Dxz, Dyz, maps [x,y,z]
         % mask : (optional) 3D mask; voxels outside are 0
-        % T    : MD, AD, RD [um2/ms], FA, V1 [x,y,z,3] (unit, sign arbitrary), L [x,y,z,3] (eigenvalues, descending),
+        % T    : MD, AD, RD [um2/ms], FA, V1, V2, V3 [x,y,z,3] (unit eigenvectors of L(1), L(2), L(3), sign
+        %        arbitrary), L [x,y,z,3] (eigenvalues, descending),
         %        Dxx..Dyz, nonPSD (smallest eigenvalue < 0)
             if isfield(est,'MD')
                 Dxx = est.MD + est.dDxx; Dyy = est.MD + est.dDyy; Dzz = est.MD - est.dDxx - est.dDyy;
@@ -570,9 +573,11 @@ classdef gpuDTI < handle
             V   = real(V);
             ev  = real([reshape(E(1,1,:), 1, Nv); reshape(E(2,2,:), 1, Nv); reshape(E(3,3,:), 1, Nv)]);   % [3,Nv]
             [ev, o] = sort(ev, 1, 'descend');
-            idx = sub2ind([3 Nv], o(1,:), 1:Nv);
-            V1  = zeros(3, Nv);
-            for k = 1:3; Vk = reshape(V(k,:,:), 3, Nv); V1(k,:) = Vk(idx); end
+            Vs  = zeros(3, Nv, 3);                                                          % [component, voxel, eigenvector]
+            for j = 1:3
+                idx = sub2ind([3 Nv], o(j,:), 1:Nv);
+                for k = 1:3; Vk = reshape(V(k,:,:), 3, Nv); Vs(k,:,j) = Vk(idx); end
+            end
             md  = mean(ev, 1);
             fa  = sqrt(1.5 * sum((ev - md).^2, 1) ./ max(sum(ev.^2, 1), eps));
             r   = @(a) reshape(single(a), dims) .* mask;
@@ -581,7 +586,9 @@ classdef gpuDTI < handle
             T.RD    = r(mean(ev(2:3,:), 1));
             T.FA    = r(fa);
             T.L     = reshape(single(ev.'), [dims 3]) .* mask;
-            T.V1    = reshape(single(V1.'), [dims 3]) .* mask;
+            T.V1    = reshape(single(Vs(:,:,1).'), [dims 3]) .* mask;
+            T.V2    = reshape(single(Vs(:,:,2).'), [dims 3]) .* mask;
+            T.V3    = reshape(single(Vs(:,:,3).'), [dims 3]) .* mask;
             T.Dxx = r(v(Dxx)); T.Dyy = r(v(Dyy)); T.Dzz = r(v(Dzz)); T.Dxy = r(v(Dxy)); T.Dxz = r(v(Dxz)); T.Dyz = r(v(Dyz));
             T.nonPSD = reshape(ev(3,:) < 0, dims) & mask;
         end
@@ -592,6 +599,9 @@ classdef gpuDTI < handle
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
             if strcmpi(fitting.solver,'askadam')
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
+                if ~isfield(fitting,'tol');                fitting2.tol = 0;                end   % askadam's 1e-3 is an absolute loss: the normalised L2 loss is below it at SNR > ~30
+                if ~isfield(fitting,'convergenceGradTol'); fitting2.convergenceGradTol = 0; end   % absolute; too large for the normalised L2 loss
 
                 if ~isfield(fitting,'regmap');      fitting2.regmap = {'S0'};           end
 
