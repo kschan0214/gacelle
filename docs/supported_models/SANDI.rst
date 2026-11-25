@@ -62,7 +62,7 @@ I/O overview
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | extradata.BDELTA          | 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)          |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown)                          |
+| fitting                   | Structure array for model parameter estimation (only class-specific options shown)                           |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'                                                     |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
@@ -71,6 +71,12 @@ I/O overview
 | fitting.pulseType         | Gradient pulse approximation for the restricted soma signal, 'wide' (default) | 'narrow'                     |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | fitting.lmax              | Forced to 0 regardless of input; setting > 0 raises a warning and is ignored. See note below.                |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.model             | 'standard' (default, 5 parameters) | 'clinical' (Da, De not fitted; see "Clinical SANDI" below)              |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.clinicalDa        | Fixed intra-neurite axial diffusivity of the clinical model [um2/ms] (default 1.85)                          |
++---------------------------+--------------------------------------------------------------------------------------------------------------+
+| fitting.clinicalD0        | Free diffusivity of the clinical extracellular relation [um2/ms] (default 3)                                 |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
 | pars0                     | Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)    |
 +---------------------------+--------------------------------------------------------------------------------------------------------------+
@@ -82,6 +88,27 @@ I/O overview
    ``fitting.pulseType`` selects between the wide-pulse and narrow-pulse (Neuman) approximations for restricted diffusion within the spherical soma compartment; it has no effect on the neurite or extracellular compartments, which use the standard stick and isotropic-Gaussian signal forms regardless of this setting.
 
 ``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+
+Clinical SANDI
+^^^^^^^^^^^^^^
+
+``fitting.model = 'clinical'`` fits the reduced model of Lee et al. (2026) for clinical scanners (b up to about 6 ms/µm², long diffusion times), where the five-parameter fit is poorly determined. Only three parameters are fitted: ``Rs`` (bounds narrowed to 1–12 µm), ``fs`` and ``f``. The intra-neurite axial diffusivity is fixed (``fitting.clinicalDa``, default 1.85 µm²/ms) and the extracellular diffusivity is tied to the volume fractions,
+
+.. math::
+
+   D_e = D_0 \left(\frac{f_e}{1-f_n}\right)^{1/2} \left(\frac{f_e}{1-f_s}\right)^{2/3},
+
+with :math:`f_n = (1-f_s)f` the neurite fraction, :math:`f_e = (1-f_s)(1-f)` the extracellular fraction and :math:`D_0` = ``fitting.clinicalD0`` (default 3 µm²/ms), after Lee H-H et al. (2026). The soma diffusivity is the ``Ds`` given to the constructor; the clinical protocol uses 2 µm²/ms (``gpuSANDI(b, ldelta, BDelta, 2)``).
+
+Besides ``Rs``, ``fs`` and ``f``, the output has the derived maps ``fneurite``, ``fextra``, ``De`` and ``Da`` (constant), for both solvers. The authors fit the model with a random forest trained on simulations; GACELLE fits the same forward model with askAdam or MCMC instead, so the results are not expected to be identical.
+
+.. code-block:: matlab
+
+    obj = gpuSANDI(b, ldelta, BDelta, 2);
+    fitting = struct('solver', 'askadam', 'model', 'clinical');
+    out = obj.estimate(dwi, mask, extraData, fitting);
+
+References: `Lee, H., et al., 2026. Clinical SANDI. Magn Reson Med. <https://doi.org/10.1002/mrm.70563>`_; `Lee, H.-H., et al., 2026. Magn Reson Med. <https://doi.org/10.1002/mrm.70490>`_ (extracellular diffusivity relation). Reference implementation: https://github.com/hansollee9/clinical.
 
 Example
 ^^^^^^^

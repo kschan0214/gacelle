@@ -57,5 +57,46 @@ classdef SmokeFit_SANDITest < matlab.unittest.TestCase
                 testCase.verifyTrue(all(isfinite(out.final.(name{1})(:))));
             end
         end
+
+        function testLikelihoodStartOrder(testCase)
+            % the likelihood start returns Rs, fs, f, Da, De in this order (before 25 Nov 2026 the Da row was dropped
+            % instead of p2, so Da and De started at De and p2)
+            o = gpuSANDI([0.05, 0.3, 0.8, 1.5, 2.3, 3.5], 6 * ones(1, 6), 13 * ones(1, 6), 3);
+            o.updateProperty(gpuSANDI.check_set_default(struct('solver', 'askadam')));
+            x = o.traindata(1000, 0); x = reshape(x, size(x, 1), []);
+            testCase.verifyEqual(size(x, 1), 5);
+            testCase.verifyTrue(all(x(4, :) >= 1.5 & x(4, :) <= 2.2), 'Da row');
+            testCase.verifyTrue(all(x(5, :) >= 0.5 & x(5, :) <= 3), 'De row');
+        end
+
+        function testClinicalParameterSet(testCase)
+            o = gpuSANDI([0.05, 0.3, 0.8, 1.5, 2.3, 3.5], 6 * ones(1, 6), 13 * ones(1, 6), 2);
+            o.updateProperty(gpuSANDI.check_set_default(struct('solver', 'askadam', 'model', 'clinical')));
+            testCase.verifyEqual(o.modelParams(:).', {'Rs', 'fs', 'f'});
+            testCase.verifyEqual(double([o.lb(1) o.ub(1)]), [1 12]);
+            testCase.verifyEqual(double(gpuSANDI.clinical_De(0, 0, 3)), 3, 'AbsTol', 1e-6);      % no neurites, no soma: free D
+            testCase.verifyEqual(double(gpuSANDI.clinical_De(0.2, 1, 3)), 0, 'AbsTol', 1e-6);    % no extra-cellular space
+            x = o.traindata(500, 0); testCase.verifyEqual(size(x, 1), 3);
+            testCase.verifyError(@() gpuSANDI.check_set_default(struct('model', 'simple')), 'gpuSANDI:model');
+        end
+
+        function testClinicalFit(testCase)
+            % clinical SANDI phantom (Da 1.85, Ds 2, De tied), askadam: fs and f recovered, derived outputs present
+            gacelletest.assumeGPU(testCase);
+            rng(2); gpurng(2);
+            b = [0.05, 0.3, 0.8, 1.5, 2.3, 3.5, 4.8, 6.0]; N = 30;
+            o = gpuSANDI(b, 6 * ones(size(b)), 13 * ones(size(b)), 2);
+            o.updateProperty(gpuSANDI.check_set_default(struct('solver', 'askadam', 'model', 'clinical')));
+            P = struct('Rs', 5 + 5 * rand(1, N), 'fs', 0.1 + 0.4 * rand(1, N), 'f', 0.2 + 0.6 * rand(1, N));
+            s = o.FWD(P, 'wide');
+            y = permute(s + randn(size(s)) / 100, [3 2 4 1]); mask = true(size(y, 1:3));
+            f = struct('solver', 'askadam', 'model', 'clinical', 'iteration', 2000, 'start', 'likelihood');
+            out = gpuSANDI(b, 6 * ones(size(b)), 13 * ones(size(b)), 2).estimate(y, mask, [], f);
+            testCase.verifyFalse(isfield(out.final, 'Da') && ~isequal(unique(out.final.Da(:)).', single(1.85)));
+            testCase.verifyLessThan(median(abs(out.final.fs(:).' - P.fs)), 0.1, 'fs');
+            testCase.verifyLessThan(median(abs(out.final.f(:).' - P.f)), 0.1, 'f');
+            testCase.verifyEqual(double(out.final.De(:)), double(gpuSANDI.clinical_De(out.final.fs(:), out.final.f(:), 3)), 'AbsTol', 1e-5);
+            testCase.verifyEqual(double(out.final.fneurite(:) + out.final.fs(:) + out.final.fextra(:)), ones(N, 1), 'AbsTol', 1e-5);
+        end
     end
 end

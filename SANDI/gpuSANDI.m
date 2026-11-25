@@ -2,7 +2,7 @@ classdef gpuSANDI < handle
 % Kwok-Shing Chan @ MGH
 % kchan2@mgh.harvard.edu
 % Date created: 13 Nov 2025
-% Date modified: 
+% Date modified: 25 November 2026 (fitting.model = 'clinical': clinical SANDI; likelihood start fix)
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
@@ -51,6 +51,15 @@ classdef gpuSANDI < handle
         Nav;
         Ds;
         g;
+    end
+
+    properties (GetAccess = public, SetAccess = protected)
+    % ===== MODEL OPTION (set by updateProperty from fitting.model) =====
+    % fitting.model = 'clinical' (clinical SANDI, Lee H et al. 2026): Da fixed (clinicalDa), De tied to the fractions,
+    % De = D0 * (fe / (1 - fn))^(1/2) * (fe / (1 - fs))^(2/3) (Lee H-H et al. 2026), fe = (1-fs)(1-f), fn = (1-fs) f
+        isClinical  = false;
+        DaClinical  = 1.85;     % [um2/ms]
+        D0Clinical  = 3;        % [um2/ms]
     end
     
     methods
@@ -105,6 +114,16 @@ classdef gpuSANDI < handle
                 this.ub(idx)                = [];
                 this.startPoint(idx)        = [];
                 this.step(idx)              = [];
+            end
+
+            % clinical SANDI: Da fixed, De tied to the fractions (not fitted); Rs in [1, 12] um
+            this.isClinical = isfield(fitting, 'model') && strcmpi(fitting.model, 'clinical');
+            if this.isClinical
+                idx = find(ismember(this.modelParams, {'Da', 'De'}));
+                this.modelParams(idx) = []; this.lb(idx) = []; this.ub(idx) = []; this.startPoint(idx) = []; this.step(idx) = [];
+                kR = strcmp(this.modelParams, 'Rs'); this.lb(kR) = 1; this.ub(kR) = 12;
+                if isfield(fitting, 'clinicalDa'); this.DaClinical = fitting.clinicalDa; end
+                if isfield(fitting, 'clinicalD0'); this.D0Clinical = fitting.clinicalD0; end
             end
 
         end
@@ -220,6 +239,24 @@ classdef gpuSANDI < handle
             end
             out.mask = mask;
             %%%%%%%%%%%%%%%% End Step 2 %%%%%%%%%%%%%%%%
+
+            % clinical SANDI: absolute fractions, the tied De and the fixed Da of each point estimate (as the clinical
+            % SANDI toolbox outputs: fneurite, fsoma (= fs), fextra, De)
+            if strcmpi(fitting.model, 'clinical')
+                switch fitting.solver
+                    case 'askadam'; src = {'final', 'min'};
+                    case 'mcmc';    src = setdiff(cellstr(fitting.metric), {'std', 'iqr'});
+                end
+                for ks = 1:numel(src)
+                    if isfield(out, src{ks}) && isstruct(out.(src{ks})) && isfield(out.(src{ks}), 'fs')
+                        e = out.(src{ks});
+                        out.(src{ks}).fneurite = (1 - e.fs) .* e.f .* mask;
+                        out.(src{ks}).fextra   = (1 - e.fs) .* (1 - e.f) .* mask;
+                        out.(src{ks}).De       = gpuSANDI.clinical_De(e.fs, e.f, fitting.clinicalD0) .* mask;
+                        out.(src{ks}).Da       = fitting.clinicalDa * single(mask);
+                    end
+                end
+            end
 
             % save the estimation results if the output filename is provided
             % askadam.save_askadam_output(fitting.outputFilename,out)
@@ -555,7 +592,8 @@ classdef gpuSANDI < handle
         % create training data for likelihood
         function [x_train, S_train, intervals] = traindata(this, N_samples, lmax, varargin)
             if nargin < 4
-                intervals = [   5 10    ;   % Rs
+                Rint = [5 10]; if this.isClinical; Rint = [1 12]; end
+                intervals = [Rint       ;   % Rs
                              0.01 0.5   ;   % fs
                              0.01 0.99  ;   % fa
                               1.5 2.2   ;   % Da
@@ -576,11 +614,14 @@ classdef gpuSANDI < handle
             % batch size can be modified according to available hardware
             batch_size  = 1e3;
             reps        = ceil(N_samples/batch_size);
-            x_train     = zeros(numParam,batch_size,reps);
+            x_train     = zeros(numParam - 2*this.isClinical,batch_size,reps);
             S_train     = zeros(numBSample,batch_size,reps);
             for k = 1:reps
                 % generate random parameter guesses and construct batch for NN signal evaluation
                 pars = intervals(:,1) + diff(intervals,[],2).*rand(size(intervals,1),batch_size);
+                if this.isClinical          % Da fixed, De tied to the fractions
+                    pars(4,:) = this.DaClinical; pars(5,:) = gpuSANDI.clinical_De(pars(2,:), pars(3,:), this.D0Clinical);
+                end
                 % pars(3,:) = pars(2,:).*pars(3,:);
                 % % pars(6,:) = 1./pars(6,:).*(1-pars(3,:));
 
@@ -598,7 +639,11 @@ classdef gpuSANDI < handle
                 %     end
                 % 
                 % else
-                    pars(numParam-1,:)   = [];
+                    % keep the fitted parameters in the order of modelParams: Rs, fs, f, Da, De (standard; the 6th row p2
+                    % is for lmax = 2) or Rs, fs, f (clinical). (Before 25 Nov 2026 row numParam-1, i.e. Da, was removed
+                    % here, so the starts of Da and De were those of De and p2.)
+                    pars        = pars(1:numParam, :);
+                    if this.isClinical; pars = pars(1:3, :); end
                     Sl2         = []; % Sl2 is not supported at the moment
                 % end
 
@@ -671,8 +716,12 @@ classdef gpuSANDI < handle
                 solver = [];
             end
         
-            % Sl0
-            s = this.Sl0(pars.Rs, pars.fs, pars.f, pars.Da, pars.De, pulseType, solver);
+            % Sl0 (clinical SANDI: Da fixed, De tied to the fractions)
+            if this.isClinical
+                s = this.Sl0(pars.Rs, pars.fs, pars.f, this.DaClinical, gpuSANDI.clinical_De(pars.fs, pars.f, this.D0Clinical), pulseType, solver);
+            else
+                s = this.Sl0(pars.Rs, pars.fs, pars.f, pars.Da, pars.De, pulseType, solver);
+            end
             % potential to add Sl2
             
             % make sure s cannot be greater than 1
@@ -734,6 +783,13 @@ classdef gpuSANDI < handle
 
     methods(Static)
 
+        % clinical SANDI extra-cellular diffusivity tied to the fractions (Lee H-H et al. 2026):
+        % De = D0 (fe / (1 - fn))^(1/2) (fe / (1 - fs))^(2/3), fn = (1-fs) f, fe = (1-fs)(1-f), so fe / (1 - fs) = 1 - f
+        function De = clinical_De(fs, f, D0)
+            fe = (1 - fs) .* (1 - f);
+            De = D0 .* sqrt(fe ./ max(1 - (1 - fs) .* f, eps('single'))) .* max(1 - f, 0).^(2/3);
+        end
+
         %% Utilities
         % check and set default fitting algorithm parameters
         function fitting2 = check_set_default(fitting)
@@ -764,6 +820,12 @@ classdef gpuSANDI < handle
             
             if ~isfield(fitting,'start');       fitting2.start      = 'likelihood';     end
             if ~isfield(fitting,'pulseType');   fitting2.pulseType  = 'wide';           end
+            if ~isfield(fitting,'model');       fitting2.model      = 'standard';       end
+            if ~any(strcmpi(fitting2.model, {'standard', 'clinical'}))
+                error('gpuSANDI:model', 'fitting.model must be ''standard'' or ''clinical'' (got ''%s'').', fitting2.model);
+            end
+            if ~isfield(fitting,'clinicalDa');  fitting2.clinicalDa = 1.85;             end
+            if ~isfield(fitting,'clinicalD0');  fitting2.clinicalD0 = 3;                end
 
         end
 
