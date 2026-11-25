@@ -305,6 +305,7 @@ classdef SmokeFit_DKITest < matlab.unittest.TestCase
             for k = 1:numel(C.modelParams) - 1
                 p = C.modelParams{k};
                 x = out.(metric).(p);
+                if strcmp(p, 'S0') && isfield(out, 'S0Units'); x = x ./ max(out.signalScale, eps('single')); end   % bounds are relative
                 testCase.verifyEqual(size(x, 1:3), size(mask, 1:3), p);
                 testCase.verifyTrue(all(isfinite(x(:))), p);
                 testCase.verifyTrue(all(x(mask) >= C.lb(k) & x(mask) <= C.ub(k)), p);

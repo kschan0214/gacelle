@@ -8,7 +8,7 @@ classdef gpuDKI < handle
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
     % Default parametrisation (fitting.tensorParam = 'elements'):
-    % S0        : signal at b = 0, relative to the mean b = 0 signal (see estimate)
+    % S0        : signal at b = 0; fitted relative to the mean b = 0 signal, returned in data units
     % Dxx..Dyz  : the 6 unique diffusion tensor elements [um2/ms], image (voxel-axis) frame of the b-vectors
     % W1111..   : the 15 unique kurtosis tensor elements [dimensionless] (W1111, W2222, W3333, W1112, W1113, W1222,
     %             W2223, W1333, W2333, W1122, W1133, W2233, W1123, W1223, W1233)
@@ -192,7 +192,8 @@ classdef gpuDKI < handle
         % Output
         % -----------
         % out       : output structure contains all parameter estimation results
-        %   .signalScale         : 3D map, mean b = 0 signal used to normalise the data
+        %   .signalScale         : 3D map, mean b = 0 signal used to normalise the data for the fit; S0 is returned
+        %                          in data units (out.S0Units = 'data')
         %   .mask                : final signal mask
         %   .<estimate>.derived  : tensor metrics of each point estimate (out.final/.min for askadam, out.mean/.median/
         %                          .mode for mcmc): DTI metrics (MD, AD, RD, FA, V1, L, nonPSD) and MK, AK, RK
@@ -247,6 +248,7 @@ classdef gpuDKI < handle
             end
             out.mask        = mask;
             out.signalScale = signalScale;
+            out = utils.rescale_S0(out, signalScale, mask, fitting);     % S0 in data units
             if ~isempty(this.TVscale); out.TVscale = this.TVscale; end
 
             % tensor metrics of each point estimate

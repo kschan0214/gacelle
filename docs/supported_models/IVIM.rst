@@ -70,7 +70,7 @@ I/O overview
      - Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)
 
 .. note::
-   The data are normalised voxel-wise by the mean signal at the lowest b-value before fitting, so ``S0`` is relative (about 1). ``out.signalScale`` holds that normalisation; ``S0`` in data units is ``out.final.S0 .* out.signalScale`` (askadam) or ``out.median.S0 .* out.signalScale`` (mcmc). Background voxels (lowest-b signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis.
+   The data are normalised voxel-wise by the mean signal at the lowest b-value before fitting; ``out.signalScale`` holds that normalisation, and ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``; ``out.S0Units = 'data'``). Background voxels (lowest-b signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis.
 
 .. note::
    The segmented start fits D and the intercept by a log-linear fit on ``b >= bThreshold``, sets ``f = 1 - intercept/S0``, and fits D* to the residual on ``b < bThreshold``. Voxels where a step is not possible keep the default starting point.

@@ -25,7 +25,7 @@ classdef SmokeFit_DTITest < matlab.unittest.TestCase
             SmokeFit_DTITest.verifyMaps(testCase, out, 'final', mask, 'elements');
             testCase.verifyLessThan(max(abs(out.final.derived.MD(:) ./ T.MD(:) - 1)), 0.05, 'MD');
             testCase.verifyLessThan(max(abs(out.final.derived.FA(:) - T.FA(:))), 0.05, 'FA');
-            S0 = out.final.S0 .* out.signalScale;
+            S0 = out.final.S0;                                          % data units
             testCase.verifyLessThan(max(abs(S0(:) ./ T.S0(:) - 1)), 0.05, 'S0');
         end
 
@@ -195,6 +195,7 @@ classdef SmokeFit_DTITest < matlab.unittest.TestCase
             for k = 1:numel(C.modelParams) - 1          % noise is not checked
                 p = C.modelParams{k};
                 x = out.(metric).(p);
+                if strcmp(p, 'S0') && isfield(out, 'S0Units'); x = x ./ max(out.signalScale, eps('single')); end   % bounds are relative
                 testCase.verifyEqual(size(x, 1:3), size(mask, 1:3), p);
                 testCase.verifyTrue(all(isfinite(x(:))), p);
                 testCase.verifyTrue(all(x(mask) >= C.lb(k) & x(mask) <= C.ub(k)), p);

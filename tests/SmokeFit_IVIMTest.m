@@ -22,7 +22,7 @@ classdef SmokeFit_IVIMTest < matlab.unittest.TestCase
             out = gpuIVIM(b).estimate(y, mask, [], struct('solver','askadam','iteration',50));
             SmokeFit_IVIMTest.verifyMaps(testCase, out, 'final', mask);
             % S0 in data units within 10% of the truth
-            S0 = out.final.S0 .* out.signalScale;
+            S0 = out.final.S0;                                          % data units
             testCase.verifyLessThan(max(abs(S0(:) ./ T.S0(:) - 1)), 0.1);
         end
 
@@ -62,6 +62,7 @@ classdef SmokeFit_IVIMTest < matlab.unittest.TestCase
             for k = 1:4
                 p = o.modelParams{k};
                 x = out.(metric).(p);
+                if strcmp(p, 'S0') && isfield(out, 'S0Units'); x = x ./ max(out.signalScale, eps('single')); end   % bounds are relative
                 testCase.verifyEqual(size(x, 1:3), size(mask, 1:3), p);
                 testCase.verifyTrue(all(isfinite(x(:))), p);
                 testCase.verifyTrue(all(x(mask) >= o.lb(k) & x(mask) <= o.ub(k)), p);

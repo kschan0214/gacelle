@@ -62,6 +62,8 @@ classdef SmokeFit_NODDITest < matlab.unittest.TestCase
             testCase.verifyLessThan(max(abs(out.final.ficvf(:) - T.ficvf(:))), 0.1, 'gpuNODDI ficvf');
             testCase.verifyLessThan(max(abs(out.final.ODI(:)   - T.ODI(:))),   0.1, 'gpuNODDI ODI');
             testCase.verifyEqual(size(out.final.fibreDir), [size(mask,1:3) 3]);
+            testCase.verifyEqual(out.S0Units, 'data');
+            testCase.verifyLessThan(median(abs(out.final.S0(mask) ./ T.S0(mask) - 1)), 0.05, 'gpuNODDI S0 (data units)');
             f.signalType = 'rotinv';
             out = gpuNODDI(b, g).estimate(y, mask, [], f);
             SmokeFit_NODDITest.verifyMaps(testCase, out, 'final', mask, gpuNODDI(b, g), f);
@@ -121,6 +123,7 @@ classdef SmokeFit_NODDITest < matlab.unittest.TestCase
             for k = 1:numel(o.modelParams)
                 p = o.modelParams{k}; if strcmp(p, 'noise'); continue; end
                 x = out.(metric).(p);
+                if strcmp(p, 'S0') && isfield(out, 'S0Units'); x = x ./ max(out.signalScale, eps('single')); end   % bounds are relative
                 testCase.verifyEqual(size(x, 1:3), size(mask, 1:3), p);
                 testCase.verifyTrue(all(isfinite(x(:))), p);
                 testCase.verifyTrue(all(x(mask) >= o.lb(k) - 1e-6 & x(mask) <= o.ub(k) + 1e-6), p);

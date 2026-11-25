@@ -110,7 +110,7 @@ I/O overview
      - Final signal mask
 
 .. note::
-   The data are normalised voxel-wise by the mean b = 0 signal before fitting, so ``S0`` is relative (about 1). ``S0`` in data units is ``out.final.S0 .* out.signalScale`` (askadam) or ``out.median.S0 .* out.signalScale`` (mcmc). Voxels whose mean b = 0 signal is below 1% of its 99th percentile (including negative b = 0 means in real-valued data) are removed from the mask; use ``out.mask`` in later analysis.
+   The data are normalised voxel-wise by the mean b = 0 signal before fitting; ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``; ``out.S0Units = 'data'``). Voxels whose mean b = 0 signal is below 1% of its 99th percentile (including negative b = 0 means in real-valued data) are removed from the mask; use ``out.mask`` in later analysis.
 
 .. note::
    Low SNR. On a simulated phantom with real-valued Gaussian noise (485 volumes, b up to 1.6 ms/µm², MD 0.4-0.7 µm²/ms), a weighted log-linear fit underestimated MD by 10 / 30 / 55 % at a per-volume SNR at b = 0 of 8 / 4 / 2. gpuDTI starts from that fit; with the default askadam settings (at most 10000 iterations, default convergence tolerance) it stopped after about 1400 / 3100 iterations at SNR 4 / 2 with an MD bias of about -1 %. Capping the iterations much lower (e.g. ``fitting.iteration = 1000``) leaves the fit near the biased start at low SNR (-4 / -20 % at SNR 4 / 2). The MH posterior mode, median and mean were +3, +6 and +7 % at SNR 2 (the posterior of MD is right-skewed).

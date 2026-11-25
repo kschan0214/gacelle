@@ -109,7 +109,7 @@ I/O overview
    MK, AK and RK are computed numerically, as MRtrix ``tensor2metric``: MK is the mean of :math:`K_{app}` over 256 directions (``obj.Ndir_metric``), AK is :math:`K_{app}` along V1 and RK the mean over 20 directions perpendicular to V1.
 
 .. note::
-   The data are normalised voxel-wise by the mean b = 0 signal, so ``S0`` is relative. Voxels whose mean b = 0 signal is below 1% of its 99th percentile are removed from the mask; use ``out.mask`` in later analysis. For mcmc, ``out.<estimate>.derived`` is computed from the posterior summary of the parameters, not the posterior of each metric.
+   The data are normalised voxel-wise by the mean b = 0 signal for the fit; ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``; ``out.S0Units = 'data'``). Voxels whose mean b = 0 signal is below 1% of its 99th percentile are removed from the mask; use ``out.mask`` in later analysis. For mcmc, ``out.<estimate>.derived`` is computed from the posterior summary of the parameters, not the posterior of each metric.
 
 .. note::
    As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.tensorParam``, so construct a new object for each fit with a different solver.

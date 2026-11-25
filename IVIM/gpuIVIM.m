@@ -5,7 +5,7 @@ classdef gpuIVIM < handle
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
-    % S0        : signal at b = 0, relative to the mean signal at the lowest b-value (see estimate)
+    % S0        : signal at b = 0; fitted relative to the mean signal at the lowest b-value, returned in data units
     % f         : perfusion (pseudo-diffusion) fraction
     % D         : tissue diffusion coefficient [um2/ms]
     % Dstar     : pseudo-diffusion coefficient [um2/ms]
@@ -134,8 +134,8 @@ classdef gpuIVIM < handle
         % Output
         % -----------
         % out       : output structure contains all parameter estimation results
-        %   .signalScale : 3D map, mean signal at the lowest b-value used to normalise the data;
-        %                  S0 in data units = out.<metric>.S0 .* out.signalScale
+        %   .signalScale : 3D map, mean signal at the lowest b-value used to normalise the data for the fit; S0 is
+        %                  returned in data units (out.S0Units = 'data')
         %   .mask        : final signal mask
         %
 
@@ -206,6 +206,7 @@ classdef gpuIVIM < handle
             end
             out.mask        = mask;
             out.signalScale = signalScale;
+            out = utils.rescale_S0(out, signalScale, mask, fitting);     % S0 in data units
             %%%%%%%%%%%%%%%% End Step 2 %%%%%%%%%%%%%%%%
 
             % save the estimation results if the output filename is provided

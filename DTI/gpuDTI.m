@@ -7,7 +7,7 @@ classdef gpuDTI < handle
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
     % Default parametrisation (fitting.tensorParam = 'elements'):
-    % S0        : signal at b = 0, relative to the mean b = 0 signal (see estimate)
+    % S0        : signal at b = 0; fitted relative to the mean b = 0 signal, returned in data units
     % Dxx..Dyz  : the 6 unique diffusion tensor elements [um2/ms], image (voxel-axis) frame of the b-vectors
     % noise     : noise (mcmc only)
     % Option fitting.tensorParam = 'MDdeviatoric' (see contract): S0, MD, dDxx, dDyy, Dxy, Dxz, Dyz, noise with
@@ -195,8 +195,8 @@ classdef gpuDTI < handle
         % Output
         % -----------
         % out       : output structure contains all parameter estimation results
-        %   .signalScale : 3D map, mean b = 0 signal used to normalise the data; S0 in data units =
-        %                  out.<metric>.S0 .* out.signalScale
+        %   .signalScale : 3D map, mean b = 0 signal used to normalise the data for the fit; S0 is returned in data
+        %                  units (out.S0Units = 'data')
         %   .mask        : final signal mask
         %   .<estimate>.derived : tensor metrics of each point estimate (out.final.derived and out.min.derived for
         %                  askadam; out.mean/.median/.mode.derived for mcmc, as requested in fitting.metric): MD, AD,
@@ -279,6 +279,7 @@ classdef gpuDTI < handle
             end
             out.mask        = mask;
             out.signalScale = signalScale;
+            out = utils.rescale_S0(out, signalScale, mask, fitting);     % S0 in data units
 
             % free water: voxels whose single-tensor MD exceeds mdreg are pure free water (fw = 1, tissue tensor 0)
             fwOnly = false(size(mask));

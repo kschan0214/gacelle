@@ -127,7 +127,7 @@ I/O overview
    Where the tissue fraction is small (fiso near 1: CSF, the brain edge) ficvf and ODI are not determined and take arbitrary values (with any fitting method); mask them, e.g. fiso < 0.7.
 
 .. note::
-   The data are normalised voxel-wise by the mean b = 0 signal, so ``S0`` is relative (about 1). Background voxels (b = 0 signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis. As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.signalType``, so construct a new object for each fit with a different solver or signal type.
+   The data are normalised voxel-wise by the mean b = 0 signal for the fit; ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``). Background voxels (b = 0 signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis. As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.signalType``, so construct a new object for each fit with a different solver or signal type.
 
 ``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_.
 

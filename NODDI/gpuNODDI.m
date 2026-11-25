@@ -5,7 +5,7 @@ classdef gpuNODDI < handle
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
-    % S0        : signal at b = 0, relative to the mean b = 0 signal (see estimate)           ('full' only)
+    % S0        : signal at b = 0 ('full' only); fitted relative to the mean b = 0 signal, returned in data units
     % ficvf     : intra-neurite (stick) volume fraction of the tissue compartment (NDI)
     % fiso      : isotropic (free water) volume fraction
     % ODI       : orientation dispersion index, ODI = (2/pi) atan(1/kappa) of the Watson distribution
@@ -211,7 +211,8 @@ classdef gpuNODDI < handle
         % Output
         % -----------
         % out       : output structure
-        %   .signalScale : 3D map, mean b = 0 signal used to normalise the data
+        %   .signalScale : 3D map, mean b = 0 signal used to normalise the data; S0 is returned in data units
+        %                  (the fitted relative S0 times signalScale), for every estimate and the mcmc posterior
         %   .mask        : final signal mask
         %   .<estimate>.kappa (and 'full': .fibreDir [x,y,z,3]) of each point estimate
         %   .invariants, .shell ('rotinv'): [x,y,z,2K] F0 then F2 of the K shells, and the shell b-values
@@ -271,6 +272,9 @@ classdef gpuNODDI < handle
             out.mask        = mask;
             out.signalScale = signalScale;
             if strcmpi(fitting.signalType, 'rotinv'); out.invariants = data; out.shell = this.shell; end
+
+            % S0 back in data units (the fit uses the data normalised by signalScale)
+            out = utils.rescale_S0(out, signalScale, mask, fitting);
 
             % Watson concentration and fibre direction of each point estimate
             switch fitting.solver

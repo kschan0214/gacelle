@@ -22,6 +22,31 @@ classdef utils < handle
 
     methods(Static)
 
+        % S0 back in data units for classes that fit data normalised by a per-voxel signalScale [x,y,z]: S0 of every
+        % point estimate (askadam: final, min; mcmc: the metrics in fitting.metric) is multiplied by signalScale, and
+        % the mcmc posterior samples ([Nvoxel, Nsample, Nrep], masked voxels) by signalScale(mask). Sets
+        % out.S0Units = 'data'. Estimates without S0 (e.g. mcmc_bayes with S0Param marginalised) are left unchanged.
+        function out = rescale_S0(out, signalScale, mask, fitting)
+            switch fitting.solver
+                case 'askadam'; src = {'final', 'min'};
+                case 'mcmc';    src = [cellstr(fitting.metric), {'posterior'}];
+                otherwise;      src = {};
+            end
+            for ks = 1:numel(src)
+                if isfield(out, src{ks}) && isstruct(out.(src{ks})) && isfield(out.(src{ks}), 'S0')
+                    S0 = out.(src{ks}).S0;
+                    if isequal(size(S0, 1:3), size(mask, 1:3))
+                        out.(src{ks}).S0 = S0 .* signalScale;                         % maps [x,y,z]
+                    elseif size(S0, 1) == nnz(mask)
+                        out.(src{ks}).S0 = S0 .* signalScale(mask(:) > 0);            % posterior [Nvoxel, Nsample, Nrep]
+                    else
+                        warning('utils:rescaleS0', 'out.%s.S0 left relative to the normalisation (unexpected size).', src{ks});
+                    end
+                end
+            end
+            out.S0Units = 'data';
+        end
+
         function v = GACELLE_version()
         % Return (and print) the installed GACELLE toolbox version.
         %
