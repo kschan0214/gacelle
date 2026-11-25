@@ -2,6 +2,7 @@ classdef gpuDTI < handle
 % Kwok-Shing Chan @ MGH
 % kchan2@mgh.harvard.edu
 % Date created: 23 November 2026
+% Date modified: 25 November 2026 (opt-in free-water elimination, fitting.freeWater)
 
     properties (GetAccess = public, SetAccess = protected)
     % ===== MODEL PARAMETER CONTRACT =====
@@ -20,6 +21,9 @@ classdef gpuDTI < handle
     %
     % 'noise' is solver-conditional (mcmc only) and is kept LAST so that
     % updateProperty() can strip it by name without hardcoding an index.
+    % Option fitting.freeWater = true (free-water elimination, Hoy et al. 2014, NeuroImage 103:323-333) adds fw, the
+    % volume fraction of an isotropic free-water compartment with the fixed diffusivity fitting.Diso (default 3.0
+    % um2/ms), before noise: S = S0 [(1 - fw) exp(-b g'Dg) + fw exp(-b Diso)]; D is then the tissue tensor.
     % Positive definiteness is not enforced (diagonal elements >= 0 only): out.<estimate>.derived.nonPSD (e.g.
     % out.final.derived.nonPSD) flags voxels with a negative eigenvalue.
         modelParams     = { 'S0'; 'Dxx'; 'Dyy'; 'Dzz'; 'Dxy'; 'Dxz'; 'Dyz'; 'noise'};
@@ -45,6 +49,11 @@ classdef gpuDTI < handle
     % Read-only after construction.
         b;          % [Nb,1] b-values [ms/um2]
         g;          % [Nb,3] unit gradient directions (zeros where b = 0)
+    end
+
+    properties (GetAccess = public, SetAccess = protected)
+    % ===== MODEL OPTION (set by updateProperty from fitting.freeWater / fitting.Diso) =====
+        Diso = 3.0; % [um2/ms] diffusivity of the free-water compartment
     end
 
     methods
@@ -106,6 +115,14 @@ classdef gpuDTI < handle
 
             if ~isfield(fitting,'tensorParam'); fitting.tensorParam = 'elements'; end
             C = gpuDTI.contract(fitting.tensorParam);
+            % opt-in free-water compartment: fw before noise
+            if isfield(fitting, 'freeWater') && fitting.freeWater
+                n = numel(C.modelParams);
+                C.modelParams = [C.modelParams(1:n-1); {'fw'}; C.modelParams(n)];
+                C.ub = [C.ub(1:n-1); 1; C.ub(n)]; C.lb = [C.lb(1:n-1); 0; C.lb(n)];
+                C.startPoint = [C.startPoint(1:n-1); 0.1; C.startPoint(n)]; C.step = [C.step(1:n-1); 0.02; C.step(n)];
+                if isfield(fitting, 'Diso'); this.Diso = fitting.Diso; end
+            end
             this.modelParams    = C.modelParams;
             this.ub             = C.ub;
             this.lb             = C.lb;
@@ -137,6 +154,7 @@ classdef gpuDTI < handle
             bu = unique(round(double(this.b), 4));
             fprintf('b-values (ms/um2)              : [%s] \n', num2str(bu.',' %.3f'));
             fprintf('Number of volumes              : %d (%d with b > 0)\n', numel(this.b), nnz(this.b > 0));
+            if any(strcmp(this.modelParams, 'fw')); fprintf('Free-water compartment         : on (Diso = %.2f um2/ms)\n', this.Diso); end
 
         end
 
@@ -158,8 +176,16 @@ classdef gpuDTI < handle
         %   .solver         : 'askadam' (default) | 'mcmc'
         %   .tensorParam    : 'elements' (default; S0, Dxx, Dyy, Dzz, Dxy, Dxz, Dyz) | 'MDdeviatoric' (S0, MD, dDxx,
         %                     dDyy, Dxy, Dxz, Dyz)
-        %   .start          : starting points, 'prior' (default, weighted log-linear fit of the positive signal) |
-        %                     'default' | 1xM array
+        %   .start          : starting points, 'prior' (default, weighted log-linear fit of the positive signal; with
+        %                     freeWater, the grid search over fw of Hoy et al. 2014) | 'default' | 1xM array
+        %   .freeWater      : false (default) | true: free-water elimination, an isotropic compartment with the fixed
+        %                     diffusivity .Diso (default 3.0 um2/ms) and the volume fraction fw (out.<estimate>.fw); the
+        %                     tensor and its metrics are then those of the tissue. Needs at least two b > 0 shells.
+        %   .mdreg          : (freeWater) voxels whose single-tensor MD (weighted log-linear fit) exceeds mdreg
+        %                     [um2/ms] are treated as free water: fw = 1, tissue tensor 0, flagged in
+        %                     out.<estimate>.derived.freeWaterOnly (as DIPY fwdti); default 2.7, Inf to switch off.
+        %                     In such voxels the model is degenerate (an isotropic tissue tensor with MD near Diso fits
+        %                     as well as fw = 1).
         %   .tol            : askadam stop when the loss is below tol; default 0 here (the normalised L2 loss is
         %                     below askadam's generic 1e-3 from the start at a b = 0 SNR above ~30)
         %   (see askadam/mcmc for the solver options; fitting.mcmcClass = 'mcmc_bayes' for the experimental Bayesian
@@ -189,6 +215,9 @@ classdef gpuDTI < handle
             % get all fitting algorithm parameters
             fitting = this.check_set_default(fitting);
             this    = this.updateProperty(fitting);          % parameter names of the chosen parametrisation
+            if fitting.freeWater && numel(unique(round(double(this.b(this.b > 0)), 1))) < 2
+                error('gpuDTI:freeWaterShells', 'fitting.freeWater needs at least two b > 0 shells (b-values differing by >= 0.1 ms/um2).');
+            end
             [extraData, voxelMaps] = mcmc_bayes.take_voxel_maps(extraData);    % extraData.noiseSigma/.priorLabels (mcmc_bayes per-voxel inputs), not seen by FWD
 
             %%%%%%%%%%%%%%%% Step 1: Validate all input data %%%%%%%%%%%%%%%%
@@ -251,6 +280,23 @@ classdef gpuDTI < handle
             out.mask        = mask;
             out.signalScale = signalScale;
 
+            % free water: voxels whose single-tensor MD exceeds mdreg are pure free water (fw = 1, tissue tensor 0)
+            fwOnly = false(size(mask));
+            if fitting.freeWater && isfinite(fitting.mdreg)
+                fwOnly = this.single_tensor_md(data, mask) > fitting.mdreg & mask;
+                switch fitting.solver; case 'askadam'; srcFW = {'final', 'min'}; case 'mcmc'; srcFW = {'mean', 'median', 'mode'}; end
+                tensorNames = setdiff(this.modelParams, {'S0', 'fw', 'noise'});
+                for ks = 1:numel(srcFW)
+                    if isfield(out, srcFW{ks}) && isstruct(out.(srcFW{ks})) && isfield(out.(srcFW{ks}), 'fw')
+                        out.(srcFW{ks}).fw(fwOnly) = 1;
+                        for kt = 1:numel(tensorNames)
+                            if isfield(out.(srcFW{ks}), tensorNames{kt}); out.(srcFW{ks}).(tensorNames{kt})(fwOnly) = 0; end
+                        end
+                    end
+                end
+                fprintf('Free water: %d voxels (%.1f%% of the mask) with single-tensor MD > %.2f um2/ms set to fw = 1.\n', nnz(fwOnly), 100 * nnz(fwOnly) / max(nnz(mask), 1), fitting.mdreg);
+            end
+
             % tensor metrics of each point estimate: out.final/.min (askadam), out.mean/.median/.mode (mcmc)
             switch fitting.solver
                 case 'askadam'
@@ -261,6 +307,7 @@ classdef gpuDTI < handle
             for ks = 1:numel(src)
                 if isfield(out, src{ks}) && isstruct(out.(src{ks}))
                     out.(src{ks}).derived = gpuDTI.tensor_metrics(out.(src{ks}), mask);
+                    if fitting.freeWater; out.(src{ks}).derived.freeWaterOnly = fwOnly; end
                     fprintf('Tensor metrics in out.%s.derived: %.2f%% of the masked voxels have a negative eigenvalue (nonPSD).\n', ...
                         src{ks}, 100 * nnz(out.(src{ks}).derived.nonPSD & mask) / max(nnz(mask), 1));
                 end
@@ -425,19 +472,36 @@ classdef gpuDTI < handle
             S       = double(reshape(y, Nv, Nb).');                 % [Nb, Nv]
             X       = [ones(Nb,1), gpuDTI.bmatrix(double(this.b), double(this.g))];     % [Nb, 7]
 
-            W       = max(S, 0).^2;                                  % [Nb, Nv]
-            L       = log(max(S, realmin));  L(S <= 0) = 0;
             Xo      = zeros(Nb, 49);
             for i = 1:7; for j = 1:7; Xo(:, (j-1)*7 + i) = X(:,i) .* X(:,j); end; end
-            M       = reshape(Xo.' * W, 7, 7, Nv);                   % X' W X per voxel
-            r       = reshape(X.' * (W .* L), 7, 1, Nv);             % X' W log S per voxel
-            ridge   = 1e-8 * max(reshape(M(1,1,:), 1, []), eps);
-            M       = M + reshape(ridge, 1, 1, Nv) .* eye(7);
-            beta    = reshape(pagemldivide(M, r), 7, Nv);           % [log S0; Dxx Dyy Dzz Dxy Dxz Dyz]
+            fwOn    = any(strcmp(this.modelParams, 'fw'));
+            if ~fwOn
+                [beta, W] = gpuDTI.wlls(S, X, Xo);
+            else
+                % free water (Hoy et al. 2014): for each fw on a grid, remove the water signal (S0 = 1 after the
+                % normalisation by the b = 0 signal), fit the tissue tensor by weighted log-linear least squares and
+                % keep the fw with the smallest residual of the two-compartment signal; then a finer grid around it
+                Ew      = exp(-double(this.b(:)) * this.Diso);                  % [Nb,1]
+                best    = inf(1, Nv); beta = zeros(7, Nv); fw = zeros(1, Nv); W = zeros(size(S));
+                for grid = 1:2
+                    if grid == 1; F = repmat((0:0.05:0.95).', 1, Nv); else; F = min(max(fw + (-0.04:0.01:0.04).', 0), 0.99); end
+                    for k = 1:size(F, 1)
+                        f   = F(k, :);
+                        St  = (S - f .* Ew) ./ (1 - f);                          % tissue signal
+                        [bk, Wk] = gpuDTI.wlls(St, X, Xo);
+                        S0k = exp(bk(1, :));
+                        pred = S0k .* ((1 - f) .* exp(X(:, 2:7) * bk(2:7, :)) + f .* Ew);
+                        res = sum((pred - S).^2, 1); res(~all(isfinite(bk), 1)) = inf;
+                        upd = res < best; best(upd) = res(upd); beta(:, upd) = bk(:, upd); fw(upd) = f(upd); W(:, upd) = Wk(:, upd);
+                    end
+                end
+                fprintf('Free-water start (grid over fw): median fw %.3f in the mask.\n', median(fw(mask(:).'), 'omitnan'));
+            end
 
             el      = beta(2:7, :);
             S0      = exp(beta(1, :));
             ok      = all(isfinite(beta), 1) & mask(:).' & sum(W > 0, 1) >= 7;
+
 
             % in the parameter order of the chosen parametrisation
             if ~isfield(fitting,'tensorParam'); fitting.tensorParam = 'elements'; end
@@ -448,6 +512,7 @@ classdef gpuDTI < handle
                     MD = mean(el(1:3, :), 1);
                     P = [S0; MD; el(1,:) - MD; el(2,:) - MD; el(4:6, :)];
             end
+            if fwOn; P = [P; fw]; end
             np      = numel(this.modelParams) - any(strcmp(this.modelParams, 'noise'));
             pars    = repmat(this.startPoint(1:np), 1, Nv);
             pars(:, ok) = P(:, ok);
@@ -464,6 +529,16 @@ classdef gpuDTI < handle
                 end
             end
 
+        end
+
+        % MD of a single-tensor weighted log-linear fit (normalised data [x,y,z,Nb]), for fitting.mdreg
+        function md = single_tensor_md(this, y, mask)
+            dims = size(mask, 1:3); Nv = prod(dims); Nb = numel(this.b);
+            X    = [ones(Nb,1), gpuDTI.bmatrix(double(this.b), double(this.g))];
+            Xo   = zeros(Nb, 49); for i = 1:7; for j = 1:7; Xo(:, (j-1)*7 + i) = X(:,i) .* X(:,j); end; end
+            beta = gpuDTI.wlls(double(reshape(y, Nv, Nb).'), X, Xo);
+            md   = reshape(mean(beta(2:4, :), 1), dims);
+            md(~isfinite(md)) = 0;
         end
 
         % segment data based on slice
@@ -514,7 +589,11 @@ classdef gpuDTI < handle
             gx = this.g(:,1); gy = this.g(:,2); gz = this.g(:,3);       % [Nb,1]
             q  = gx.^2 .* Dxx + gy.^2 .* Dyy + gz.^2 .* Dzz + ...
                  2 .* gx .* gy .* pars.Dxy + 2 .* gx .* gz .* pars.Dxz + 2 .* gy .* gz .* pars.Dyz;
-            s  = S0 .* exp(-this.b .* q);
+            if isfield(pars, 'fw')
+                s  = S0 .* ((1 - pars.fw) .* exp(-this.b .* q) + pars.fw .* exp(-this.b .* this.Diso));
+            else
+                s  = S0 .* exp(-this.b .* q);
+            end
 
         end
 
@@ -542,6 +621,19 @@ classdef gpuDTI < handle
                 otherwise
                     error('gpuDTI:tensorParam', 'fitting.tensorParam must be ''elements'' or ''MDdeviatoric'' (got ''%s'').', tensorParam);
             end
+        end
+
+        % weighted log-linear least squares per voxel: log S = X beta with weights S^2 (Salvador et al. 2005);
+        % non-positive measurements get weight 0. S [Nb,Nv], X [Nb,7], Xo [Nb,49] (products of the columns of X).
+        function [beta, W] = wlls(S, X, Xo)
+            Nv      = size(S, 2);
+            W       = max(S, 0).^2;                                  % [Nb, Nv]
+            L       = log(max(S, realmin));  L(S <= 0) = 0;
+            M       = reshape(Xo.' * W, 7, 7, Nv);                   % X' W X per voxel
+            r       = reshape(X.' * (W .* L), 7, 1, Nv);             % X' W log S per voxel
+            ridge   = 1e-8 * max(reshape(M(1,1,:), 1, []), eps);
+            M       = M + reshape(ridge, 1, 1, Nv) .* eye(7);
+            beta    = reshape(pagemldivide(M, r), 7, Nv);           % [log S0; Dxx Dyy Dzz Dxy Dxz Dyz]
         end
 
         % b-matrix design (without the intercept): log S = log S0 + bmatrix * [Dxx Dyy Dzz Dxy Dxz Dyz]'
@@ -620,6 +712,16 @@ classdef gpuDTI < handle
             if ~isfield(fitting,'start');       fitting2.start       = 'prior';     end
             if ~isfield(fitting,'tensorParam'); fitting2.tensorParam = 'elements';  end
             gpuDTI.contract(fitting2.tensorParam);      % validates the option
+            if ~isfield(fitting,'freeWater');   fitting2.freeWater   = false;       end
+            if ~isfield(fitting,'Diso');        fitting2.Diso        = 3.0;         end
+            if ~isfield(fitting,'mdreg');       fitting2.mdreg       = 2.7;         end
+            if ~(islogical(fitting2.freeWater) || isnumeric(fitting2.freeWater)) || ~isscalar(fitting2.freeWater)
+                error('gpuDTI:freeWater', 'fitting.freeWater must be true or false.');
+            end
+            fitting2.freeWater = logical(fitting2.freeWater);
+            if ~isscalar(fitting2.Diso) || fitting2.Diso <= 0
+                error('gpuDTI:Diso', 'fitting.Diso must be a positive scalar (um2/ms).');
+            end
 
         end
 

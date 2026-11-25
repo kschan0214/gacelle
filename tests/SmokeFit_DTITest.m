@@ -90,6 +90,29 @@ classdef SmokeFit_DTITest < matlab.unittest.TestCase
             testCase.verifyEqual(size(o.FWD(pw)), [numel(b) 2 3]);
         end
 
+        function testFreeWater(testCase)
+            % fitting.freeWater: false leaves the fit bitwise unchanged; on a two-shell phantom with fw 0-0.6 the free-water
+            % fraction and the tissue MD / FA are recovered (a plain DTI fit is biased by the water); one shell errors
+            gacelletest.assumeGPU(testCase);
+            [y, mask, b, g, T] = SmokeFit_DTITest.dataFreeWater(50);
+            f  = struct('solver', 'askadam', 'lossFunction', 'L2', 'iteration', 3000);
+            rng(3); parallel.gpu.rng(3); o0 = gpuDTI(b, g).estimate(y, mask, [], f);
+            f0 = f; f0.freeWater = false;
+            rng(3); parallel.gpu.rng(3); o1 = gpuDTI(b, g).estimate(y, mask, [], f0);
+            for p = {'S0', 'Dxx', 'Dyy', 'Dzz', 'Dxy', 'Dxz', 'Dyz'}; testCase.verifyEqual(gather(o1.final.(p{1})), gather(o0.final.(p{1})), p{1}); end
+            fw = f; fw.freeWater = true;
+            rng(3); parallel.gpu.rng(3); o2 = gpuDTI(b, g).estimate(y, mask, [], fw);
+            e = double(o2.final.fw(:)) - T.fw(:);
+            testCase.verifyLessThan(sqrt(mean(e.^2)), 0.05, 'fw RMSE');
+            md2 = double(o2.final.derived.MD(:)); md0 = double(o0.final.derived.MD(:)); fa2 = double(o2.final.derived.FA(:));
+            testCase.verifyLessThan(median(abs(md2 ./ T.MD(:) - 1)), 0.1, 'tissue MD');
+            testCase.verifyLessThan(median(abs(fa2 - T.FA(:))), 0.05, 'tissue FA');
+            testCase.verifyGreaterThan(median(md0 ./ T.MD(:)), 1.2, 'plain DTI MD biased by the water');
+            % one b > 0 shell: error
+            one = b == 0 | abs(b - 1) < 0.05;
+            testCase.verifyError(@() gpuDTI(b(one), g(:, one)).estimate(y(:,:,:,one), mask, [], fw), 'gpuDTI:freeWaterShells');
+        end
+
         function testTensorMetrics(testCase)
             R  = SmokeFit_DTITest.rotation(0.3, 0.7, 1.1);
             D  = R * diag([1.7 0.4 0.3]) * R.';
@@ -135,6 +158,30 @@ classdef SmokeFit_DTITest < matlab.unittest.TestCase
             y    = T.S0 .* exp(-reshape(b,1,1,1,[]) .* q);
             y    = y + (T.S0 / snr) .* randn(size(y));
             mask = true(sz);
+        end
+
+        function [y, mask, b, g, T] = dataFreeWater(snr)
+            % 8x8 voxels: tissue tensors (MD 0.6-0.9, FA 0.2-0.8, random orientation) plus free water (Diso 3.0) with
+            % fw 0-0.6; b = 0 (x6) + 30 directions at b = 0.5 and at b = 1 ms/um2; real Gaussian noise, SNR at b = 0 = snr
+            rng(5);
+            sz = [8 8 1]; Nv = prod(sz);
+            dirs = randn(3, 30); dirs = dirs ./ vecnorm(dirs);
+            b    = [zeros(1,6), 0.5*ones(1,30), ones(1,30)];
+            g    = [zeros(3,6), dirs, dirs];
+            md   = 0.6 + 0.3*rand(1,Nv); fa = 0.2 + 0.6*rand(1,Nv); fw = 0.6*rand(1,Nv);
+            r    = (1 + sqrt(1 - (1 - fa.^2) .* (1 - 2*fa.^2))) ./ (1 - fa.^2);      % l1 / l2 of (l1, l2, l2)
+            l2   = 3 * md ./ (r + 2); l1 = r .* l2;
+            P    = struct('S0', ones(1,Nv), 'fw', fw);
+            for k = 1:Nv
+                R = SmokeFit_DTITest.rotation(2*pi*rand, pi*rand, 2*pi*rand); D = R * diag([l1(k) l2(k) l2(k)]) * R.';
+                P.Dxx(k) = D(1,1); P.Dyy(k) = D(2,2); P.Dzz(k) = D(3,3); P.Dxy(k) = D(1,2); P.Dxz(k) = D(1,3); P.Dyz(k) = D(2,3);
+            end
+            o    = gpuDTI(b, g); o = o.updateProperty(struct('solver', 'askadam', 'freeWater', true, 'Diso', 3.0));
+            s    = o.FWD(P);                                                         % [Nb, Nv]
+            y    = 500 * reshape(double(s).', [sz numel(b)]);
+            y    = y + (500 / snr) * randn(size(y));
+            mask = true(sz);
+            T    = struct('fw', reshape(fw, sz), 'MD', reshape(md, sz), 'FA', reshape(fa, sz));
         end
 
         function R = rotation(a, bt, c)
