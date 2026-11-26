@@ -159,6 +159,9 @@ More options:
    * - Option
      - Default
      - Description
+   * - ``fitting.tol``, ``fitting.convergenceValue``
+     - 1e-4, 1e-5
+     - askadam stopping thresholds; askadam's generic ``tol`` of 1e-3 stops in vivo fits before MWF has moved from its start (flat maps)
    * - ``fitting.regmap``
      - ``'MWF'``
      - map regularised by askadam TV when ``fitting.lambda`` > 0

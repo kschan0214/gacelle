@@ -42,8 +42,7 @@ switch model
         X = load_gre_demo(ns, 1:5, true); P = mwi_params(X); P.t1_mw = 234e-3;
         E = struct('freqBKG', single(X.totalField / (gpuMCRMWI.gyro * P.B0)), 'pini', single(X.pini), 'b1', single(X.b1));
         fit = @(f) gpuMCRMWI(X.te, X.tr, X.fa, P).estimate(X.img, X.mask, E, f);
-        % class defaults stop early in vivo (flat MWF); the in vivo demo's settings run to convergence
-        runs = {'askadam, class defaults', AS(); 'askadam, demo settings', AS('initialLearnRate', 0.01, 'decayRate', 0, 'convergenceValue', 1e-5, 'weightPower', 0.5); 'mcmc (mean)', MC};
+        runs = {'askadam', AS(); 'askadam, no exchange (isFitExchange = false)', AS('isFitExchange', false); 'mcmc (mean)', MC};
         show = {'MWF', [0 0.2]; 'R1IEW', [0 1.5]; 'kIEWM', [0 10]};
     case 'PDF'
         X = load_gre_demo(max(ns, 16), 3, true);                               % PDF needs a thicker slab (dipole field)

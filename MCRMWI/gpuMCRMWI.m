@@ -1342,6 +1342,11 @@ classdef gpuMCRMWI < handle
                 fitting2 = askadam.check_set_default_basic(fitting);
                 if ~isfield(fitting,'initialLearnRate'); fitting2.initialLearnRate = 3e-3; end   % askadam: per-model learning-rate study (docs: askadam learning rate)
                 if ~isfield(fitting,'decayRate');        fitting2.decayRate        = 5e-4; end
+                % stopping: askadam's absolute loss threshold (tol 1e-3) is above the weighted, normalised loss of in vivo
+                % data and stopped the fit after ~250 iterations with MWF still at its uniform start; tol and
+                % convergenceValue as validated for in vivo MCR-MWI fits
+                if ~isfield(fitting,'tol');              fitting2.tol              = 1e-4; end
+                if ~isfield(fitting,'convergenceValue'); fitting2.convergenceValue = 1e-5; end
                 % get customised fitting setting check
                 if ~isfield(fitting,'regmap');      fitting2.regmap = 'MWF'; end
             end
