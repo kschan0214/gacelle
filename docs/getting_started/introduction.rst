@@ -1,6 +1,4 @@
 .. _gettingstarted-introduction:
-.. role::  raw-html(raw)
-    :format: html
 
 Introduction
 ============
@@ -49,5 +47,5 @@ Introducing the concept of **G-D** lies on the fact that ``askadam.m`` takes the
 
    An illustration of converting an N-D imaging data into G-D format.
 
-Most of the time *GACELLE* takes care of the data format conversion internally. The utilisation of **G-D** and **N-D** is mostly relevant when it comes to designing a new forward model function. Example can be found in :doc:`this tutorial <askadam_basicND_tutorial>`.
+Most of the time *GACELLE* takes care of the data format conversion internally. The utilisation of **G-D** and **N-D** is mostly relevant when it comes to designing a new forward model function. Example can be found in :doc:`this tutorial </tutorial/askadam_basicND_tutorial>`.
 

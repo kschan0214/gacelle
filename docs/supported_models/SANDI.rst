@@ -1,6 +1,4 @@
 .. _supportedmodels-SANDI:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuSANDI
 ========
@@ -29,57 +27,63 @@ I/O overview
 
 ``obj = gpuSANDI(b, ldelta, BDelta, Ds, varargin);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| b                         | 1xNshell b-values vector [ms/um2]                                                                            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| ldelta                    | 1xNshell gradient pulse duration, same size as 'b' [ms]                                                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| BDelta                    | 1xNshell diffusion time, same size as 'b' [ms]                                                               |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Ds                        | Fixed intrinsic diffusivity of soma [um2/ms] (not fitted; a scalar constant, not a per-voxel map)            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| varargin{1}               | Number of gradient directions per shell, same size as 'b' (Optional, default = 1 per shell)                  |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - b
+     - 1xNshell b-values vector [ms/um2]
+   * - ldelta
+     - 1xNshell gradient pulse duration, same size as 'b' [ms]
+   * - BDelta
+     - 1xNshell diffusion time, same size as 'b' [ms]
+   * - Ds
+     - Fixed intrinsic diffusivity of soma [um2/ms] (not fitted; a scalar constant, not a per-voxel map)
+   * - varargin{1}
+     - Number of gradient directions per shell, same size as 'b' (Optional, default = 1 per shell)
 
 ``[out] = obj.estimate( data, mask, extradata, fitting, pars0);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| data                      | 4D DWI, [x,y,z,dwi], full acquisition or rotationally invariant (l=0) signal                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| mask                      | 3D mask, [x,y,z]                                                                                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata                 | Structure array with additional data (Optional unless noted)                                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.bval            | 1D b-values [1xdwi], same order as 'data' [ms/um2] (Optional, only if 'data' is full acquisition)            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.bvec            | 2D b-vector [3xdwi], same order as 'data' (Optional, only if 'data' is full acquisition)                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.ldelta          | 1D gradient pulse duration [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition) |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.BDELTA          | 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown)                           |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'                                                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.start             | Starting point method, 'likelihood' (default) | 1xM parameters array                                         |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.pulseType         | Gradient pulse approximation for the restricted soma signal, 'wide' (default) | 'narrow'                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.lmax              | Forced to 0 regardless of input; setting > 0 raises a warning and is ignored. See note below.                |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.model             | 'standard' (default, 5 parameters) | 'clinical' (Da, De not fitted; see "Clinical SANDI" below)              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.clinicalDa        | Fixed intra-neurite axial diffusivity of the clinical model [um2/ms] (default 1.85)                          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.clinicalD0        | Free diffusivity of the clinical extracellular relation [um2/ms] (default 3)                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| pars0                     | Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - data
+     - 4D DWI, [x,y,z,dwi], full acquisition or rotationally invariant (l=0) signal
+   * - mask
+     - 3D mask, [x,y,z]
+   * - extradata
+     - Structure array with additional data (Optional unless noted)
+   * - extradata.bval
+     - 1D b-values [1xdwi], same order as 'data' [ms/um2] (Optional, only if 'data' is full acquisition)
+   * - extradata.bvec
+     - 2D b-vector [3xdwi], same order as 'data' (Optional, only if 'data' is full acquisition)
+   * - extradata.ldelta
+     - 1D gradient pulse duration [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
+   * - extradata.BDELTA
+     - 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
+   * - fitting
+     - Structure array for model parameter estimation (only class-specific options shown)
+   * - fitting.solver
+     - Solver used for estimation, 'askadam' (default) | 'mcmc'
+   * - fitting.start
+     - Starting point method, 'likelihood' (default) | 1xM parameters array
+   * - fitting.pulseType
+     - Gradient pulse approximation for the restricted soma signal, 'wide' (default) | 'narrow'
+   * - fitting.lmax
+     - Forced to 0 regardless of input; setting > 0 raises a warning and is ignored. See note below.
+   * - fitting.model
+     - 'standard' (default, 5 parameters) | 'clinical' (Da, De not fitted; see "Clinical SANDI" below)
+   * - fitting.clinicalDa
+     - Fixed intra-neurite axial diffusivity of the clinical model [um2/ms] (default 1.85)
+   * - fitting.clinicalD0
+     - Free diffusivity of the clinical extracellular relation [um2/ms] (default 3)
+   * - pars0
+     - Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)
 
 .. note::
    ``fitting.lmax`` only accepts ``0``: ``check_set_default`` overwrites any input value to ``0`` and issues a warning ("Higher order rotationally invariant model is not yet supported") if you set it above zero. Only the l=0 (orientation-averaged) rotational invariant is fitted; there is currently no l=2/anisotropy term for this model, unlike ``gpuNEXI``.

@@ -1,6 +1,4 @@
 .. _tutorial-mcmc_bayes_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 Bayesian priors tutorial (mcmc_bayes)
 =====================================

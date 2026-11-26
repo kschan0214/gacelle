@@ -1,6 +1,4 @@
 .. _tutorial-writing_a_new_model:
-.. role::  raw-html(raw)
-    :format: html
 
 Writing a new fitting class
 =============================
@@ -15,7 +13,7 @@ Every GPU model class in GACELLE (``gpuNEXI``, ``gpuAxCaliberSMT``, ``gpuGREMWI`
 
 to magnitude multi-echo GRE data. It has no diffusion terms, no fibre geometry, no MCMC-specific machinery beyond the minimum required to be MCMC-*compatible* - which makes it the clearest possible illustration of the required structure, without a more complex model's biophysics obscuring it.
 
-For style conventions specific to writing ``FWD()`` functions (dlarray/dlaccelerate compatibility, avoiding in-place indexing, etc.), see :doc:`designing_model`. For how your finished class participates in segmentation for large volumes, see :doc:`../advanced/automatic_memory_management`.
+For style conventions specific to writing ``FWD()`` functions (dlarray/dlaccelerate compatibility, avoiding in-place indexing, etc.), see :doc:`/getting_started/designing_model`. For how your finished class participates in segmentation for large volumes, see :doc:`../advanced/automatic_memory_management`.
 
 What a model class needs to provide
 -------------------------------------
@@ -97,7 +95,7 @@ And the actual signal equation it calls:
 - Read parameters out of the ``pars`` struct by field name (``pars.M0``, ``pars.R2star``), never by iterating/indexing into it generically.
 - Prefer elementwise array operations (as ``model_R2s`` does) over control flow that branches on parameter *values* - branching on ``solver``/``fitting`` (both fixed for the whole call, not learnable) is fine, as seen above.
 - Reshape the output to match the measurement layout the solver expects: ``utils.reshape_ND2GD(s,[])`` here, for both the askAdam and MCMC branches, once the signal has been generated in N-D form.
-- Whatever the true output units are, they must match what ``fit()`` hands to ``askadam().optimisation()``/``mcmc().optimisation()`` as the measurement - see :doc:`designing_model` for the full set of conventions (avoiding in-place indexing that breaks the autodiff graph, boolean-mask compaction pitfalls with ``dlaccelerate``, and so on).
+- Whatever the true output units are, they must match what ``fit()`` hands to ``askadam().optimisation()``/``mcmc().optimisation()`` as the measurement - see :doc:`/getting_started/designing_model` for the full set of conventions (avoiding in-place indexing that breaks the autodiff graph, boolean-mask compaction pitfalls with ``dlaccelerate``, and so on).
 
 Step 6: starting points
 --------------------------
@@ -186,4 +184,4 @@ Documenting the finished class
 
 Once the class itself is working, the documentation page follows a standard shape used across every model in :ref:`supportedmodels-R2starMapping` and its neighbours: a short intro paragraph plus reference, a ``Usage`` code block, a ``Model parameters`` section built with ``literalinclude`` against the raw ``modelParams``/``ub``/``lb``/``startPoint`` arrays (so the docs can't drift out of sync with the code the way a hand-copied table can), an ``I/O overview`` table for the constructor and ``estimate()`` arguments, any notes on solver support or non-obvious behaviour, and an example script. Use an existing page as a template rather than starting from a blank file.
 
-See also :ref:`supportedmodels-R2starMapping`, :doc:`designing_model`, and :doc:`../advanced/automatic_memory_management`.
+See also :ref:`supportedmodels-R2starMapping`, :doc:`/getting_started/designing_model`, and :doc:`../advanced/automatic_memory_management`.

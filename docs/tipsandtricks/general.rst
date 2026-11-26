@@ -1,6 +1,4 @@
 .. _tipsandtricks-general:
-.. role::  raw-html(raw)
-    :format: html
 
 Tips and Tricks
 ===============

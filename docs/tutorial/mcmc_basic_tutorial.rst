@@ -1,6 +1,4 @@
 .. _tutorial-mcmc_basic_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 MCMC basic tutorial
 ======================

@@ -1,6 +1,4 @@
 .. _supportedmodels-NEXI:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuNEXI
 ========
@@ -31,55 +29,61 @@ I/O overview
 
 ``obj = gpuNEXI(bval, BDELTA);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| bval                      | 1xNshell b-values vector [ms/um2]                                                                            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| BDELTA                    | 1xNshell diffusion time, same size as 'bval' [ms]                                                            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| varargin{1}               | Number of gradient directions per shell, same size as 'bval' (Optional, default = 1 per shell)               |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - bval
+     - 1xNshell b-values vector [ms/um2]
+   * - BDELTA
+     - 1xNshell diffusion time, same size as 'bval' [ms]
+   * - varargin{1}
+     - Number of gradient directions per shell, same size as 'bval' (Optional, default = 1 per shell)
 
 ``out = obj.estimate(dwi, mask, extradata, fitting);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| dwi                       | 4D dMRI data, can be either full acquisition or rotationally invariant signal [x,y,z,diffusion]              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| mask                      | 3D mask, [x,y,z] (volumetric) | [1,Nvertex,Nhemi] (surface, see fitting.dataType below)                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata                 | Structure array with additional data (Optional unless noted)                                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.bval            | 1D b-values [1xdiffusion], same order as 'dwi' [ms/um2] (Optional, only if 'dwi' is full acquisition)        |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.bvec            | 2D b-vector [3xdiffusion], same order as 'dwi' (Optional, only if 'dwi' is full acquisition)                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.ldelta          | 1D gradient duration [1xdiffusion], same order as 'dwi' [ms] (Optional, only if 'dwi' is full acquisition)   |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.BDELTA          | 1D diffusion time [1xdiffusion], same order as 'dwi' [ms] (Optional, only if 'dwi' is full acquisition)      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.sigma           | 3D noise map, [x,y,z] (Optional, only needed for the NEXIrice noise model)                                   |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.surf_dir        | FreeSurfer surf directory (Required if fitting.dataType = 'surface')                                         |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.hemisphere      | Cell array subset of {'lh','rh'} (Required if fitting.dataType = 'surface'; must match mask dim3)            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extradata.depth           | Cortical depth, [0,1] (Optional, surface mode only, default = 0.5)                                           |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown here)                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'. See note below.                                    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.lmax              | Maximum order of rotational invariant, 0 (default) | 2                                                       |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.dataType          | Data geometry, 'volumetric' (default) | 'surface'. See note below.                                           |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.regularisationType| Regularisation dispatch, 'TV' (default) | 'prior'. See note below.                                           |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.start             | Starting point method, 'likelihood' (default) | 'default' | 1xM parameters array                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - dwi
+     - 4D dMRI data, can be either full acquisition or rotationally invariant signal [x,y,z,diffusion]
+   * - mask
+     - 3D mask, [x,y,z] (volumetric) | [1,Nvertex,Nhemi] (surface, see fitting.dataType below)
+   * - extradata
+     - Structure array with additional data (Optional unless noted)
+   * - extradata.bval
+     - 1D b-values [1xdiffusion], same order as 'dwi' [ms/um2] (Optional, only if 'dwi' is full acquisition)
+   * - extradata.bvec
+     - 2D b-vector [3xdiffusion], same order as 'dwi' (Optional, only if 'dwi' is full acquisition)
+   * - extradata.ldelta
+     - 1D gradient duration [1xdiffusion], same order as 'dwi' [ms] (Optional, only if 'dwi' is full acquisition)
+   * - extradata.BDELTA
+     - 1D diffusion time [1xdiffusion], same order as 'dwi' [ms] (Optional, only if 'dwi' is full acquisition)
+   * - extradata.sigma
+     - 3D noise map, [x,y,z] (Optional, only needed for the NEXIrice noise model)
+   * - extradata.surf_dir
+     - FreeSurfer surf directory (Required if fitting.dataType = 'surface')
+   * - extradata.hemisphere
+     - Cell array subset of {'lh','rh'} (Required if fitting.dataType = 'surface'; must match mask dim3)
+   * - extradata.depth
+     - Cortical depth, [0,1] (Optional, surface mode only, default = 0.5)
+   * - fitting
+     - Structure array for model parameter estimation (only class-specific options shown here)
+   * - fitting.solver
+     - Solver used for estimation, 'askadam' (default) | 'mcmc'. See note below.
+   * - fitting.lmax
+     - Maximum order of rotational invariant, 0 (default) | 2
+   * - fitting.dataType
+     - Data geometry, 'volumetric' (default) | 'surface'. See note below.
+   * - fitting.regularisationType
+     - Regularisation dispatch, 'TV' (default) | 'prior'. See note below.
+   * - fitting.start
+     - Starting point method, 'likelihood' (default) | 'default' | 1xM parameters array
 
 .. note::
    As of v0.5.0, ``gpuNEXI`` dispatches internally on ``fitting.solver``: the same object handles both the askAdam and MCMC solvers, and setting ``fitting.solver = 'mcmc'`` runs the MCMC path without needing a separate object. A standalone ``gpuNEXImcmc`` class, if still present in the repository, is likely a thin or legacy wrapper around this dispatch rather than an independently maintained implementation.

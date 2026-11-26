@@ -1,6 +1,4 @@
 .. _supportedmodels-mapmri:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuMAPMRI
 =========

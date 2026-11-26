@@ -175,7 +175,7 @@ With all defaults, ``askadam.m`` v1.1 will:
 
 - Use **sigmoid parameter reparameterisation** (``parameterTransform = 'sigmoid'``), eliminating boundary-sticking at the cost of a modified loss surface near bounds.
 - Use **EMA-based convergence** (``convergenceModel = 'ema'``, ``emaDecay = 0.95``) rather than the linear slope.
-- **Robust convergence is disabled by default** (``robustConvergence = false``). Enable it explicitly (``= true``) if your data show persistent outlier voxels; see `Robust Convergence and Outlier Handling`_ below.
+- **Robust convergence is disabled by default** (``robustConvergence = false``). Enable it explicitly (``= true``) if your data show persistent outlier voxels; see :ref:`askadam-robust-convergence` below.
 - Stop on any of: loss threshold, EMA convergence, step norm, gradient norm, or maximum iterations.
 - Use the Adam epsilon as given (``adamupdateEpsilonScaling = 'none'``); see `Adam Epsilon and Volume Size`_ for the volume-independent option.
 
@@ -225,6 +225,8 @@ Example: Replicating v1.0 Behaviour
    fitting.convergenceGradTol  = 0;
 
    out = askadam().optimisation(data, mask, weights, parameters, fitting, FWDfunc, varargin);
+
+.. _askadam-robust-convergence:
 
 Robust Convergence and Outlier Handling (Experimental)
 -------------------------------------------------------

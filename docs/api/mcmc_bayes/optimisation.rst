@@ -1,6 +1,4 @@
 .. _api-mcmc_bayes-optimisation:
-.. role::  raw-html(raw)
-    :format: html
 
 mcmc_bayes.optimisation
 =======================

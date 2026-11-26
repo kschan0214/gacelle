@@ -1,6 +1,4 @@
 .. _gettingstarted-design_model:
-.. role::  raw-html(raw)
-    :format: html
 
 Designing a new model
 =====================
@@ -63,7 +61,7 @@ When it comes to the body of the forward function we have a great flexibility in
 
 We provide 3 examples here to show how this can be done:
 
-- If you prefer working with the G-D format see :doc:`this tutorial <askadam_basic_tutorial>`;
+- If you prefer working with the G-D format see :doc:`this tutorial </tutorial/askadam_basic_tutorial>`;
 - If you prefer using the full N-D data, with N-D computation, see :ref:`strategy1`;
 - If you prefer using the full N-D data, with the most efficient computation, see :ref:`strategy2`.
 

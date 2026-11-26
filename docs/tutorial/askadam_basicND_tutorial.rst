@@ -1,13 +1,11 @@
 .. _tutorial-askadam_basicnd_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 askAdam basic tutorial for N-D data
 ===================================
 
 This tutorial demonstrates an example of how to use the askAdam solver in this package for model parameter estimation on N-D data (N>2). Here is the overview on how data size updates during the operation. Here we focus on the FWD.m column on the figure.
 
-.. figure:: _images/data_flow_askadam_ND.png
+.. figure:: ../getting_started/_images/data_flow_askadam_ND.png
    :align: center
 
 Let's say we have a simple monoexponential decay model:
@@ -103,7 +101,7 @@ To estimate :math:`S0` and :math:`R_{2}^{*}` from **y**,
 
    Scatterplots of the ground truth, starting points and estimation values
 
-The full example script can be found in `here <../../examples/Example_monoexponential_estimate_askadam_3D_Strategy1.m>`_.
+The full example script can be found in `here <../../examples/Example_monoexponential_estimate_askadam_3D_Strategy1.m>`__.
     
 .. _strategy2:
 
@@ -121,13 +119,13 @@ Here is an example:
     :language: matlab
     :lines: 20-43
 
-In contrast to :doc:`the basic tutorial <askadam_basic_tutorial>`, we have some extra operations here
+In contrast to :doc:`the basic tutorial </tutorial/askadam_basic_tutorial>`, we have some extra operations here
 
 .. literalinclude:: ../../examples/Example_monoexponential_FWD_askadam_3D_Strategy2.m
     :language: matlab
     :lines: 32-41
 
-This block of code is to handle the input from ``askadam.m``. As discussed in :doc:`designing a new model <designing_model>`, the estimation parameters from askAdam are already masked and reshaped into [1*Nvoxel] arrays. This block essentially has two operations: (1) checks if the estimation parameters are masked, (2) if so then reshape the output **S** to the G-D format. *GACELLE* provides a utility function ``reshape_ND2GD`` to simplify the reshaping operation of an array from the N-D size to G-D size.
+This block of code is to handle the input from ``askadam.m``. As discussed in :doc:`designing a new model </getting_started/designing_model>`, the estimation parameters from askAdam are already masked and reshaped into [1*Nvoxel] arrays. This block essentially has two operations: (1) checks if the estimation parameters are masked, (2) if so then reshape the output **S** to the G-D format. *GACELLE* provides a utility function ``reshape_ND2GD`` to simplify the reshaping operation of an array from the N-D size to G-D size.
 
 Note that the idea of the function design here is a bit different from :ref:`strategy1`: In Strategy 1, we make sure the output for the forward function is (4)N-D and let ``askadam.m`` deals with the masking internally. In Strategy 2, we accepted the masked estimation parameters in G-D format from ``askadam.m`` and make sure the output **S** is also in G-D format in the optimisation process. 
 
@@ -203,4 +201,4 @@ To estimate :math:`S0` and :math:`R_{2}^{*}` from **y**,
 
 These results are exactly the same as Strategy 1 because we used the same seed and mask.
 
-The full example script can be found in `here <../../examples/Example_monoexponential_estimate_askadam_3D_Strategy2.m>`_.
+The full example script can be found in `here <../../examples/Example_monoexponential_estimate_askadam_3D_Strategy2.m>`__.

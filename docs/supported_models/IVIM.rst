@@ -1,6 +1,4 @@
 .. _supportedmodels-ivim:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuIVIM
 =======

@@ -1,6 +1,4 @@
 .. _supportedmodels-dki:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuDKI
 ======

@@ -1,6 +1,4 @@
 .. _supportedmodels-meaxcalibersmt:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuMEAxCaliberSMT
 =================

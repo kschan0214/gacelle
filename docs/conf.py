@@ -9,7 +9,7 @@
 project = 'GACELLE documentation'
 copyright = '2024-2026, Kwok-Shing Chan'
 author = 'Kwok-Shing Chan'
-release = '1.1'
+release = '1.2-dev'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -19,7 +19,7 @@ release = '1.1'
 #     'sphinx.ext.imgmath',
 # ]
 
-templates_path = ['_templates']
+templates_path = []
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 
 
@@ -28,7 +28,7 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = ['_static']
+html_static_path = []
 
 # The master toctree document.
 master_doc = 'index'

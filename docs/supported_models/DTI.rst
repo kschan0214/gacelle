@@ -1,6 +1,4 @@
 .. _supportedmodels-dti:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuDTI
 ======

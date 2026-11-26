@@ -1,6 +1,4 @@
 .. _supportedmodels-PDF:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuPDF
 ======
@@ -20,7 +18,7 @@ Usage
 Model parameters
 ^^^^^^^^^^^^^^^^
 
-.. literalinclude:: ../../recon/gpuPDF.m
+.. literalinclude:: ../../qsm/gpuPDF.m
     :language: matlab
     :lines: 52-56
 
@@ -29,37 +27,43 @@ I/O overview
 
 ``obj = gpuPDF(voxelSize, B0, B0dir, dTE);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| voxelSize                 | 1x3 voxel size [mm]                                                                                          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| B0                        | Main field strength [T]                                                                                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| B0dir                     | Static field direction, unit vector [x,y,z] in image coordinates                                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| dTE                       | Echo spacing / effective TE [s] (Optional for the linear branch; REQUIRED for fitting.isnonlinear = true)    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - voxelSize
+     - 1x3 voxel size [mm]
+   * - B0
+     - Main field strength [T]
+   * - B0dir
+     - Static field direction, unit vector [x,y,z] in image coordinates
+   * - dTE
+     - Echo spacing / effective TE [s] (Optional for the linear branch; REQUIRED for fitting.isnonlinear = true)
 
 ``[out] = obj.estimate( data, mask, extraData, fitting);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| data                      | 3D total field map [Hz], [x,y,z]                                                                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| mask                      | 3D ROI mask, [x,y,z]. Defines fidelity support and, via its complement, parameter support. See note below.   |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData                 | Structure array with additional data (Optional)                                                              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.weights         | 3D data weighting map (typically magnitude, normalised to max 1 so 'tol' stays dataset-portable)             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown here)                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.solver            | 'askadam' only. See note below.                                                                              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.isnonlinear       | Data-fidelity formulation, false (default, linear) | true (nonlinear phasor; requires dTE). See class header.|
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - data
+     - 3D total field map [Hz], [x,y,z]
+   * - mask
+     - 3D ROI mask, [x,y,z]. Defines fidelity support and, via its complement, parameter support. See note below.
+   * - extraData
+     - Structure array with additional data (Optional)
+   * - extraData.weights
+     - 3D data weighting map (typically magnitude, normalised to max 1 so 'tol' stays dataset-portable)
+   * - fitting
+     - Structure array for model parameter estimation (only class-specific options shown here)
+   * - fitting.solver
+     - 'askadam' only. See note below.
+   * - fitting.isnonlinear
+     - Data-fidelity formulation, false (default, linear) | true (nonlinear phasor; requires dTE). See class header.
 
 .. note::
    Unlike every other GACELLE model class, ``gpuPDF`` genuinely only supports the askAdam solver. Requesting ``fitting.solver = 'mcmc'`` triggers a warning ("Only askadam.m is supported. Switched to askadam.") and silently falls back to askAdam; the class header explains why: the phasor-stacked nonlinear fidelity is not a Gaussian likelihood in the measured field, so it isn't compatible with the MCMC framework used elsewhere.

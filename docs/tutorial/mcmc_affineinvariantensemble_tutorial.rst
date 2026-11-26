@@ -1,6 +1,4 @@
 .. _tutorial-mcmc_affineinvariantensemble_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 MCMC Affine invariant ensemble sampler tutorial
 ===============================================

@@ -1,6 +1,4 @@
 .. _tutorial_metropolishastings_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 MCMC Metropolis-Hastings tutorial
 =================================

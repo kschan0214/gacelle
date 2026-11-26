@@ -1,13 +1,11 @@
 .. _tutorial-askadam_basic_tutorial:
-.. role::  raw-html(raw)
-    :format: html
 
 askAdam basic tutorial
 ======================
 
 This tutorial demonstrates an example of how to use the askAdam solver in this package for model parameter estimation, based on the G-D input option shown in here:
 
-.. figure:: _images/data_flow_askadam_GD.png
+.. figure:: ../getting_started/_images/data_flow_askadam_GD.png
    :align: center
 
 Let's say we have a simple monoexponential decay model:

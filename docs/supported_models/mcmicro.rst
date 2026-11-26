@@ -1,6 +1,4 @@
 .. _supportedmodels-mcmicro:
-.. role::  raw-html(raw)
-    :format: html
 
 gpumcmicro
 ==========
@@ -29,45 +27,51 @@ I/O overview
 
 ``obj = gpumcmicro(b, te);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| b                         | 1xNshell b-values vector [ms/um2]                                                                            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| te                        | 1xNshell echo time [s] (Optional; scalar broadcasts to all shells; omitted = single TE, R2a/R2e not fitted)  |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - b
+     - 1xNshell b-values vector [ms/um2]
+   * - te
+     - 1xNshell echo time [s] (Optional; scalar broadcasts to all shells; omitted = single TE, R2a/R2e not fitted)
 
 ``[out] = obj.estimate( data, mask, extraData, fitting, pars0);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| data                      | 4D DWI, [x,y,z,dwi], full acquisition or rotationally invariant (l=0) signal                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| mask                      | 3D mask, [x,y,z]                                                                                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData                 | Structure array with additional data (Optional unless noted)                                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.bval            | 1D b-values [1xdwi], same order as 'data' [ms/um2] (Optional, only if 'data' is full acquisition)            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.bvec            | 2D b-vector [3xdwi], same order as 'data' (Optional, only if 'data' is full acquisition)                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.ldelta          | 1D gradient pulse duration [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition) |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.BDELTA          | 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.D               | 3D fixed intrinsic diffusivity map, [x,y,z] [um2/ms] (Required if fitting.isFitD = false)                    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown)                          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.solver            | Solver used for estimation, 'askadam' (default) | 'mcmc'                                                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.start             | Starting point method, 'likelihood' (default) | 1xM parameters array                                         |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.isFitD            | Intrinsic diffusivity 'D' is a free parameter, true (default) | false. See note below.                       |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| pars0                     | Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - data
+     - 4D DWI, [x,y,z,dwi], full acquisition or rotationally invariant (l=0) signal
+   * - mask
+     - 3D mask, [x,y,z]
+   * - extraData
+     - Structure array with additional data (Optional unless noted)
+   * - extraData.bval
+     - 1D b-values [1xdwi], same order as 'data' [ms/um2] (Optional, only if 'data' is full acquisition)
+   * - extraData.bvec
+     - 2D b-vector [3xdwi], same order as 'data' (Optional, only if 'data' is full acquisition)
+   * - extraData.ldelta
+     - 1D gradient pulse duration [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
+   * - extraData.BDELTA
+     - 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
+   * - extraData.D
+     - 3D fixed intrinsic diffusivity map, [x,y,z] [um2/ms] (Required if fitting.isFitD = false)
+   * - fitting
+     - Structure array for model parameter estimation (only class-specific options shown)
+   * - fitting.solver
+     - Solver used for estimation, 'askadam' (default) | 'mcmc'
+   * - fitting.start
+     - Starting point method, 'likelihood' (default) | 1xM parameters array
+   * - fitting.isFitD
+     - Intrinsic diffusivity 'D' is a free parameter, true (default) | false. See note below.
+   * - pars0
+     - Structure array of starting points, one field per model parameter, same spatial size as 'data' (Optional)
 
 .. note::
    ``fitting.isFitD = false`` fixes the intrinsic diffusivity to a supplied map (``extraData.D``) rather than estimating it; the model parameter ``D`` is then dropped from ``modelParams`` entirely rather than held at a constant internal value.

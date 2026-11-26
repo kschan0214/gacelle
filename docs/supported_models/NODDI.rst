@@ -1,6 +1,4 @@
 .. _supportedmodels-noddi:
-.. role::  raw-html(raw)
-    :format: html
 
 gpuNODDI
 ========
@@ -140,7 +138,7 @@ Against the UCL NODDI toolbox (v1.0, model ``WatsonSHStickTortIsoV_B0``, default
 * **Phantom** simulated with the UCL forward model (ficvf 0.1-0.9, ODI 0.03-0.83, fiso 0-0.3, random fibre directions; real-valued Gaussian noise), askadam L2:
 
 .. list-table::
-   :widths: 22 8 14 14 14 12 16
+   :widths: 19 13 13 13 13 13 14
    :header-rows: 1
 
    * - Method

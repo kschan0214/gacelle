@@ -1,6 +1,4 @@
 .. _api-mcmc_bayes-estimate_hyper_subset:
-.. role::  raw-html(raw)
-    :format: html
 
 mcmc_bayes.estimate_hyper_subset
 ================================

@@ -1,6 +1,4 @@
 .. _supportedmodels-mcTFI:
-.. role::  raw-html(raw)
-    :format: html
 
 gpumcTFI
 ========
@@ -28,7 +26,7 @@ Usage
 Model parameters
 ^^^^^^^^^^^^^^^^
 
-.. literalinclude:: ../../recon/gpumcTFI.m
+.. literalinclude:: ../../qsm/gpumcTFI.m
     :language: matlab
     :lines: 18-21
 
@@ -39,58 +37,64 @@ I/O overview
 
 ``obj = gpumcTFI(voxelSize, B0, B0dir, te);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| voxelSize                 | 1x3 voxel size [mm]                                                                                          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| B0                        | Main field strength [T]                                                                                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| B0dir                     | Static field direction, unit vector [x,y,z] in image coordinates                                             |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| te                        | 1xnTE echo time vector [s] (>= 2 echoes; dTE taken as te(2)-te(1)). See note below.                          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - voxelSize
+     - 1x3 voxel size [mm]
+   * - B0
+     - Main field strength [T]
+   * - B0dir
+     - Static field direction, unit vector [x,y,z] in image coordinates
+   * - te
+     - 1xnTE echo time vector [s] (>= 2 echoes; dTE taken as te(2)-te(1)). See note below.
 
 .. note::
    ``te`` is technically optional (omitting it sets ``te = dTE = 0``) but is required whenever R2* is actually used - i.e. for ``fitting.precond`` values that depend on R2* (such as ``'auto'``/``'emp+r2s'``), for the CSF zero-reference mask, and for the model itself, since R2* is always fitted. Omitting it does not raise an error; it silently degrades the fit (dTE = 0 makes the phase-evolution term degenerate). Supply at least two echo times in essentially all real use.
 
 ``[out] = obj.estimate( data, mask, extraData, fitting);``
 
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| Input                     | Description                                                                                                  |
-+===========================+==============================================================================================================+
-| data                      | Complex multi-echo GRE data, [x,y,z,nTE]. See note above - this is NOT a pre-processed field map.            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| mask                      | 3D mask, [x,y,z]. Data-fidelity support only; does not restrict where chi is estimated (whole FOV).          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData                 | Structure array with additional data (Optional unless noted)                                                 |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.weights         | 3D fidelity weights (Optional; defaults to ones, replicated across echoes and the cos/sin channels)          |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.R2star          | 3D precomputed R2* map [Hz] (Optional; else computed from 'data' via a trapezoidal fit)                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.M0              | 3D precomputed M0 map (Optional; else computed from 'data' via the same trapezoidal fit)                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.MG              | 4D morphology/edge mask for TV, [x,y,z,3], 0 at edges (Optional; else derived from 'data')                   |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.M2              | 3D zero-reference mask, e.g. ventricular CSF (Optional; else derived from R2* if fitting.lambdaCSF>0)        |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.fint            | 3D initial total field estimate [Hz] (Optional; triggers an internal gpuPDF call to derive chi_b)            |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| extraData.chi_b           | 3D initial susceptibility estimate [ppm] (Optional; used as y0 = chi_b./P. See note below.)                  |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting                   | Structure array for model parameter estimation (only class-specific options shown here)                      |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.solver            | 'askadam' only. See note below.                                                                              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.start             | Starting point method, 'prior' (default, closed-form) | 'default' | 1xM parameters array                     |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.lambdaTV          | Weight of the morphology-masked spatial TV term on chi (default = 0, i.e. off). See note below.              |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.lambdaCSF         | Weight of the CSF zero-reference term on chi (default = 0, i.e. off). See note below.                        |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
-| fitting.precond           | Preconditioner mode, 'none' (default) | 'auto' | 'emp+r2s' (partial list; see note below)                    |
-+---------------------------+--------------------------------------------------------------------------------------------------------------+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Input
+     - Description
+   * - data
+     - Complex multi-echo GRE data, [x,y,z,nTE]. See note above - this is NOT a pre-processed field map.
+   * - mask
+     - 3D mask, [x,y,z]. Data-fidelity support only; does not restrict where chi is estimated (whole FOV).
+   * - extraData
+     - Structure array with additional data (Optional unless noted)
+   * - extraData.weights
+     - 3D fidelity weights (Optional; defaults to ones, replicated across echoes and the cos/sin channels)
+   * - extraData.R2star
+     - 3D precomputed R2* map [Hz] (Optional; else computed from 'data' via a trapezoidal fit)
+   * - extraData.M0
+     - 3D precomputed M0 map (Optional; else computed from 'data' via the same trapezoidal fit)
+   * - extraData.MG
+     - 4D morphology/edge mask for TV, [x,y,z,3], 0 at edges (Optional; else derived from 'data')
+   * - extraData.M2
+     - 3D zero-reference mask, e.g. ventricular CSF (Optional; else derived from R2* if fitting.lambdaCSF>0)
+   * - extraData.fint
+     - 3D initial total field estimate [Hz] (Optional; triggers an internal gpuPDF call to derive chi_b)
+   * - extraData.chi_b
+     - 3D initial susceptibility estimate [ppm] (Optional; used as y0 = chi_b./P. See note below.)
+   * - fitting
+     - Structure array for model parameter estimation (only class-specific options shown here)
+   * - fitting.solver
+     - 'askadam' only. See note below.
+   * - fitting.start
+     - Starting point method, 'prior' (default, closed-form) | 'default' | 1xM parameters array
+   * - fitting.lambdaTV
+     - Weight of the morphology-masked spatial TV term on chi (default = 0, i.e. off). See note below.
+   * - fitting.lambdaCSF
+     - Weight of the CSF zero-reference term on chi (default = 0, i.e. off). See note below.
+   * - fitting.precond
+     - Preconditioner mode, 'none' (default) | 'auto' | 'emp+r2s' (partial list; see note below)
 
 .. note::
    If both ``extraData.fint`` and ``extraData.chi_b`` are supplied, ``fint`` takes precedence: ``prepare_data`` runs an internal ``gpuPDF`` fit on ``fint`` unconditionally whenever it is present and overwrites ``extraData.chi_b`` with the result before ``estimate_prior`` ever runs.

@@ -1,6 +1,4 @@
 .. _api-mcmc_bayes-run_two_stage:
-.. role::  raw-html(raw)
-    :format: html
 
 mcmc_bayes.run_two_stage
 ========================
