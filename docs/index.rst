@@ -1,38 +1,94 @@
-.. gacelle-documentation documentation master file, created by
-   sphinx-quickstart on Tue Sep 24 13:55:36 2024.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 GACELLE Documentation
 =====================
 
-Welcome to the GACELLE documentation! Here you can find all the documents related to *GACELLE*.
+.. image:: getting_started/_images/gacelle_logo.png
+   :width: 220px
+   :align: center
 
-*GACELLE* is a Matlab package that combines the flexibility of either conventional voxel-wise nonlinear-least-square(NLLS) optimization(askAdam) or Markov-chain-Monte-Carlo(MCMC) sampling with the high computational efficiency of GPU processing, for high throughput estimation tasks.
+*GACELLE* (GPU-AcCELerated toolbox for high-throughput multi-dimensionaL quantitative parameter Estimation) is a
+MATLAB toolbox for fast, voxel-wise quantitative MRI parameter estimation on the GPU. It provides two solvers — **askadam**, a gradient-based
+optimiser that fits all voxels at once and supports spatial regularisation, and **mcmc**, Markov chain Monte Carlo
+sampling of each voxel's posterior (with experimental population and spatial priors in ``mcmc_bayes``) — and a
+library of ready-to-use model classes for relaxometry, myelin water imaging, diffusion MRI and QSM.
 
-Table of Contents
-=================
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Installation
-   :name: sec-install
-
-   installation/installation
+New here? Start with :ref:`gettingstarted-quick-start`, then :ref:`gettingstarted-choosing`.
 
 .. toctree::
    :maxdepth: 1
    :caption: Getting started
    :name: sec-getstart
 
+   installation/installation
+   getting_started/quick_start
    getting_started/introduction
+   getting_started/data_conventions
+   getting_started/choosing
    getting_started/output_handling
-   getting_started/designing_model
+   getting_started/troubleshooting
    getting_started/Release-note
 
 .. toctree::
    :maxdepth: 1
-   :caption: Tutorial
+   :caption: Models
+   :name: sec-models
+
+   supported_models/overview
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Models: relaxometry and myelin water (GRE)
+   :name: sec-models-gre
+
+   supported_models/R2starMapping
+   supported_models/JointR1R2star
+   supported_models/GREMWI
+   supported_models/MCRMWI
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Models: diffusion signal representations
+   :name: sec-models-dsr
+
+   supported_models/DTI
+   supported_models/DKI
+   supported_models/IVIM
+   supported_models/MAPMRI
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Models: diffusion microstructure
+   :name: sec-models-micro
+
+   supported_models/NODDI
+   supported_models/SANDI
+   supported_models/NEXI
+   supported_models/AxCaliberSMT
+   supported_models/MEAxCaliberSMT
+   supported_models/mcmicro
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Models: QSM
+   :name: sec-models-qsm
+
+   supported_models/PDF
+   supported_models/mcTFI
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Solvers
+   :name: sec-solvers
+
+   advanced/askadam_convergence
+   advanced/askadam_parameter_transform
+   advanced/askadam_learning_rate
+   advanced/mcmc_sampler_options
+   advanced/mcmc_bayes
+   advanced/automatic_memory_management
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Tutorials
    :name: sec-tutorial
 
    tutorial/askadam_basic_tutorial
@@ -41,52 +97,12 @@ Table of Contents
    tutorial/mcmc_metropolishastings_tutorial
    tutorial/mcmc_affineinvariantensemble_tutorial
    tutorial/mcmc_bayes_tutorial
+   getting_started/designing_model
    tutorial/writing_a_new_model
 
 .. toctree::
    :maxdepth: 1
-   :caption: Advanced
-   :name: sec-advanced
-
-   advanced/automatic_memory_management
-   advanced/askadam_convergence
-   advanced/askadam_parameter_transform
-   advanced/askadam_learning_rate
-   advanced/mcmc_sampler_options
-   advanced/mcmc_bayes
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Supported models
-   :name: sec-supportedmodel
-
-   supported_models/AxCaliberSMT
-   supported_models/MEAxCaliberSMT
-   supported_models/SANDI
-   supported_models/NEXI
-   supported_models/mcmicro
-   supported_models/NODDI
-   supported_models/MAPMRI
-   supported_models/IVIM
-   supported_models/DTI
-   supported_models/DKI
-   supported_models/GREMWI
-   supported_models/MCRMWI
-   supported_models/JointR1R2star
-   supported_models/R2starMapping
-   supported_models/PDF
-   supported_models/mcTFI
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Tips and Tricks
-   :name: sec-tips
-
-   tipsandtricks/general
-
-.. toctree::
-   :maxdepth: 1
-   :caption: API
+   :caption: API reference
    :name: sec-api
 
    api/askadam/optimisation
@@ -96,10 +112,3 @@ Table of Contents
    api/mcmc_bayes/optimisation
    api/mcmc_bayes/run_two_stage
    api/mcmc_bayes/estimate_hyper_subset
-
-.. Indices and tables
-.. ==================
-
-.. * :ref:`genindex`
-.. * :ref:`modindex`
-.. * :ref:`search`
