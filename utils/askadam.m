@@ -802,19 +802,19 @@ classdef askadam < handle
         % Input
         % -----
         % fitting               : structure contains fitting algorithm parameters
-        %   .iteration          : no. of maximum iterations, default = 4000
-        %   .initialLearnRate   : initial gradient step size, defaulr = 0.01
-        %   .decayRate          : decay rate of gradient step size; learningRate = initialLearnRate / (1+decayRate*epoch), default = 0.0005
-        %   .convergenceValue   : convergence tolerance, based on the slope of last 'convergenceWindow' data points on loss, default = 1e-8
-        %   .convergenceWindow  : number of data points to check convergence, default = 20
+        %   .iteration          : no. of maximum iterations, default = 1e4
+        %   .initialLearnRate   : initial gradient step size, default = 1e-3 (model classes set their own, see docs)
+        %   .decayRate          : decay rate of gradient step size; learningRate = initialLearnRate / (1+decayRate*epoch), default = 0
+        %   .convergenceValue   : convergence tolerance on the convergence signal (convergenceModel), default = 1e-6
+        %   .convergenceWindow  : number of data points to check convergence ('linear' convergence model), default = 20
         %   .tol                : stop criteria on metric value, default = 1e-3
         %   .lambda             : regularisation parameter, default = 0 (no regularisation)
         %   .TVmode             : mode for TV regulariation, '2D'|'3D', default = '2D'
         %   .regmap             : parameter map used for regularisation, default = [];
         %   .voxelSize          : voxel size in mm
-        %   .lossFunction       : loss for data fidelity term, 'L1'|'L2'|'MSE', default = 'L1'
-        %   .display            : online display the fitting process on figure, true|false, defualt = false
-        %   .isPrior            : Estimation of the starting points, default = true
+        %   .lossFunction       : loss for data fidelity term, 'L1'|'L2'|'huber'|'MSE', default = 'L1'
+        %   .parameterTransform : 'sigmoid' (default) | 'linear' | 'sine' (model classes set their own, see docs)
+        %   (full list with defaults: docs/api/askadam/optimisation.rst)
         % 
             fitting2                        = fitting; % copy existing parameter to final output
             fitting2.defaultRegularisation  = true;
@@ -828,8 +828,8 @@ classdef askadam < handle
             if ~isfield(fitting,'enableComplex');        fitting2.enableComplex        = true;      end
             if ~isfield(fitting,'randomness');           fitting2.randomness           = 0;         end % starting point
             % Parameter space transform
-            % 'linear'  : existing rescale01/unscale01 mapping to [0,1] with hard clamping (default, fully backward compatible)
-            % 'sigmoid' : logit initialisation + sigmoid recovery; Adam optimises unconstrained z in (-inf,+inf),
+            % 'linear'  : rescale01/unscale01 mapping to [0,1] with hard clamping (v1.0 behaviour)
+            % 'sigmoid' : (default) logit initialisation + sigmoid recovery; Adam optimises unconstrained z in (-inf,+inf),
             %             eliminating artificial boundary sticking at the cost of modified loss surface geometry near bounds
             % 'sine'    : (opt-in) x = lb + (ub - lb) (sin z + 1)/2, z unconstrained (MINUIT-style); smooth and no clamping,
             %             and the gradient vanishes only linearly near a bound, so parameters approach a bound faster than
@@ -885,8 +885,8 @@ classdef askadam < handle
             % =====================================================================
             % Convergence model (v1.1)
             % Controls how the convergence signal is computed from the loss
-            % 'linear' : slope of loss over last convergenceWindow iterations (default)
-            % 'ema'    : relative change in exponential moving average of loss
+            % 'linear' : slope of loss over last convergenceWindow iterations (v1.0)
+            % 'ema'    : (default) relative change in exponential moving average of loss
             % =====================================================================
             if ~isfield(fitting,'convergenceModel');  fitting2.convergenceModel  = 'ema'; end
             if ~isfield(fitting,'convergenceWindow'); fitting2.convergenceWindow = 20;       end  % used by 'linear' model
@@ -911,7 +911,7 @@ classdef askadam < handle
 
             % =====================================================================
             % Additional convergence signals (v1.1)
-            % Independent of robustConvergence. Disabled by default (value = 0).
+            % Independent of robustConvergence. Active by default (1e-6); 0 disables.
             % =====================================================================
             if ~isfield(fitting,'convergenceStepTol'); fitting2.convergenceStepTol = 1e-6;                 end  % relative parameter step norm; 0 = disabled
             if ~isfield(fitting,'convergenceGradTol'); fitting2.convergenceGradTol = 1e-6;                 end  % gradient norm; 0 = disabled
@@ -1151,7 +1151,7 @@ classdef askadam < handle
         %% Scaling tools
 
         % undo rescale the network parameters between the defined lower/upper bounds
-        % parameterTransform: 'linear' (default) uses unscale01; 'sigmoid' applies sigmoid recovery
+        % parameterTransform: 'linear' uses unscale01; 'sigmoid' (default) applies sigmoid recovery; 'sine' the sine map
         % The sigmoid branch is differentiable for all finite z, preventing boundary sticking.
         function parameters = unscale_parameters(parameters, lb, ub, modelParams, parameterTransform)
             if nargin < 5; parameterTransform = 'linear'; end
@@ -1169,7 +1169,7 @@ classdef askadam < handle
         end
 
         % rescale the network parameters between the defined lower/upper bounds
-        % parameterTransform: 'linear' (default) uses rescale01; 'sigmoid' applies logit
+        % parameterTransform: 'linear' uses rescale01; 'sigmoid' (default) applies logit; 'sine' the inverse sine map
         function parameters = rescale_parameters(parameters, lb, ub, modelParams, parameterTransform)
             if nargin < 5; parameterTransform = 'linear'; end
             for k = 1:numel(ub)

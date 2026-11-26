@@ -25,7 +25,7 @@ I/O overview
    * - x0
      - structure variable containing starting points of all model parameters to be estimated
    * - weights
-     - N-D wieghts, same dimension as 'data' (optional)
+     - N-D weights, same dimension as 'data' (optional)
    * - fitting
      - structure contains fitting algorithm parameters
    * - fitting.modelParams
@@ -35,13 +35,13 @@ I/O overview
    * - fitting.ub
      - 1xM numeric variable, fitting upper bound, same order as field 'modelParams', e.g. [2, 1, 0.1];
    * - fitting.iteration
-     - # MCMC iterations
+     - number of MCMC iterations (default 2e5)
    * - fitting.repetition
-     - # repetition of MCMC proposal
+     - number of independent chains (default 1)
    * - fitting.thinning
-     - sampling interval between iterations
+     - keep every n-th sample (default 20)
    * - fitting.burnin
-     - iterations to be discarded at the beginning, if >1, the exact number will be used; else iteration*burnin
+     - iterations discarded at the start: a fraction (< 1) of ``iteration`` or a number (≥ 1) (default 0.1)
    * - fitting.xStepSize
      - step size of model parameter in MCMC proposal, same size and order as 'modelParams' ('MH' only)
    * - FWDfunc

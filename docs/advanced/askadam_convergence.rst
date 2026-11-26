@@ -179,8 +179,11 @@ With all defaults, ``askadam.m`` v1.1 will:
 - Stop on any of: loss threshold, EMA convergence, step norm, gradient norm, or maximum iterations.
 - Use the Adam epsilon as given (``adamupdateEpsilonScaling = 'none'``); see `Adam Epsilon and Volume Size`_ for the volume-independent option.
 
-To replicate v1.0 behaviour exactly::
+To replicate v1.0 behaviour exactly (the model classes also set their own learning rate, transform and tolerances
+from v1.2, see :ref:`askadam-class-defaults`)::
 
+   fitting.initialLearnRate    = 1e-3;
+   fitting.decayRate           = 0;
    fitting.parameterTransform  = 'linear';
    fitting.convergenceModel    = 'linear';
    fitting.robustConvergence   = false;

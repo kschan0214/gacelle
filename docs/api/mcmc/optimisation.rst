@@ -1,6 +1,6 @@
 .. _api-mcmc-optimisation:
 
-mcmc.optmisation
+mcmc.optimisation
 ===================
 
 Wrapper function for mcmc.metropolis_hastings and mcmc.goodman_weare.
@@ -23,11 +23,11 @@ I/O overview
    * - Input
      - Description
    * - data
-     - (Unmasked) N-D (imaging) data  , first 3 diemnsions reserved for spatial info (x,y,z)
+     - (Unmasked) N-D (imaging) data  , first 3 dimensions reserved for spatial info (x,y,z)
    * - mask
      - [1 or 3]D signal mask
    * - weights
-     - N-D wieghts, same dimension as 'data' (optional)
+     - N-D weights, same dimension as 'data' (optional)
    * - parameters
      - structure variable containing starting points of all model parameters to be estimated
    * - fitting
@@ -39,23 +39,23 @@ I/O overview
    * - fitting.ub
      - 1xM numeric variable, fitting upper bound, same order as field 'modelParams', e.g. [2, 1, 0.1];
    * - fitting.algorithm
-     - MCMC algorithm, 'MH' (Metropolis-Hastings)|'ensemble' (Affine-invariant ensemble; legacy label 'GW')
+     - 'MH' (Metropolis-Hastings, default) | 'ensemble' (affine-invariant ensemble; legacy label 'GW')
    * - fitting.iteration
-     - # MCMC iterations
+     - number of MCMC iterations (default 2e5)
    * - fitting.repetition
-     - # repetition of MCMC proposal
+     - number of independent chains (default 1)
    * - fitting.thinning
-     - sampling interval between iterations
+     - keep every n-th sample (default 20)
    * - fitting.burnin
-     - iterations to be discarded at the beginning, if >1, the exact number will be used; else iteration*burnin
+     - iterations discarded at the start: a fraction (< 1) of ``iteration`` or a number (≥ 1) (default 0.1)
    * - fitting.xStepSize
      - step size of model parameter in MCMC proposal, same size and order as 'modelParams' ('MH' only)
    * - fitting.StepSize
-     - step size for 'GW' in MCMC proposal ('GW' only)
+     - stretch-move scale ('ensemble' only, default 2)
    * - fitting.Nwalker
-     - # random walkers ('GW' only)
+     - number of walkers ('ensemble' only, default 50)
    * - fitting.metric
-     - cell variable, metric(s) derived from posterior distribution, 'mean'|'std'|'median'|'iqr' (can be multiple)
+     - cell of posterior summaries, 'mean' | 'std' | 'median' | 'iqr' | 'mode' (default {'mean','std'})
    * - FWDfunc
      - function handle for forward signal generation; size of the output must match size of 'data'
    * - varargin
@@ -107,7 +107,7 @@ Memory management
      - See :doc:`/advanced/automatic_memory_management`
 
 .. note::
-    ``fitting.algorithm = 'GW'`` additionally supports
+    ``fitting.algorithm = 'ensemble'`` additionally supports
     ``fitting.Ensembleupdate`` (fixed-anchor/"redblack" walker updates) -
     see :ref:`api-mcmc-goodman_weare`.
 

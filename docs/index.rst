@@ -79,9 +79,12 @@ New here? Start with :ref:`gettingstarted-quick-start`, then :ref:`gettingstarte
    :caption: Solvers
    :name: sec-solvers
 
+   advanced/askadam
    advanced/askadam_convergence
    advanced/askadam_parameter_transform
    advanced/askadam_learning_rate
+   advanced/regularisation
+   advanced/mcmc
    advanced/mcmc_sampler_options
    advanced/mcmc_bayes
    advanced/automatic_memory_management

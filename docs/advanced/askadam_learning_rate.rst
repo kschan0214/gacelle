@@ -3,7 +3,7 @@
 Learning Rate
 =============
 
-``askadam`` uses Adam with a decaying step size, :math:`\text{learningRate} = \text{initialLearnRate} / (1 + \text{decayRate} \cdot \text{epoch})`. From *GACELLE* v1.2 each model class sets its own ``initialLearnRate`` and ``decayRate`` (the generic ``askadam`` default stays ``1e-3`` / ``0``). The values come from the per-model study below. Setting either field in ``fitting`` overrides the class default.
+``askadam`` uses Adam with a decaying step size, :math:`\text{learningRate} = \text{initialLearnRate} / (1 + \text{decayRate} \cdot \text{epoch})`. From *GACELLE* v1.2 the 13 model classes of the study below set their own ``initialLearnRate`` and ``decayRate``; ``gpuMAPMRI`` (whitened, converges in tens of iterations), ``gpuPDF`` and ``gpumcTFI`` use the generic ``askadam`` default ``1e-3`` / ``0``. The values come from the per-model study below. Setting either field in ``fitting`` overrides the class default.
 
 .. list-table::
    :widths: 30 15 55

@@ -54,13 +54,13 @@ Optimiser
      - Description
    * - fitting.optimiser
      - 'adam'
-     - Update algorithm, 'adam' | 'sgdm' | 'rmsprop'
+     - Update algorithm, 'adam' | 'sgdm' | 'rmsprop' | 'lbfgs' (see L-BFGS options below)
    * - fitting.initialLearnRate
      - 0.001
-     - Initial gradient step size
+     - Initial gradient step size. Model classes set their own default (:ref:`askadam-class-defaults`).
    * - fitting.decayRate
      - 0
-     - learningRate = initialLearnRate / (1 + decayRate*epoch). NOTE: the in-source docstring for check_set_default_basic claims a default of 0.0005; the code sets 0. Trust the code.
+     - learningRate = initialLearnRate / (1 + decayRate*epoch). Model classes set their own default.
    * - fitting.enableComplex
      - true
      - Allow complex-valued gradients; if false, gradients are forced real (real(gradients.*)) after dlgradient
@@ -69,7 +69,7 @@ Optimiser
      - Starting-point randomness; 0 = fixed/deterministic, 1 = fully random. See initialise_parameter.
    * - fitting.parameterTransform
      - 'sigmoid'
-     - 'linear' | 'sigmoid'. See :ref:`api-askadam-parametertransform` below.
+     - 'sigmoid' | 'linear' | 'sine'. Model classes set their own default. See :ref:`api-askadam-parametertransform` below.
 
 .. list-table::
    :widths: 31 20 14 34
@@ -223,6 +223,35 @@ Deprecated
    ``fitting.Nepoch`` is accepted as a legacy alias: if present, ``check_set_default_basic`` copies it into ``fitting.iteration`` and removes the ``Nepoch`` field.
 
 
+.. _api-askadam-lbfgs:
+
+L-BFGS options (``optimiser = 'lbfgs'``)
+-----------------------------------------
+
+All voxels share one line search and one curvature history (MATLAB ``lbfgsupdate``). Use it with the ``'L2'`` loss and
+``fitting.convergenceStepTol = 0``. It works on simple models (R2*) but not on models whose parameters differ in
+sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
+
+.. list-table::
+   :widths: 35 20 45
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - fitting.lbfgsHistorySize
+     - 10
+     - number of stored curvature pairs
+   * - fitting.lbfgsInitialInverseHessianFactor
+     - 'auto'
+     - initial inverse-Hessian scale; 'auto' = 1/norm of the first gradient
+   * - fitting.lbfgsLineSearchMethod
+     - 'weak-wolfe'
+     - line search of ``lbfgsupdate``
+   * - fitting.lbfgsMaxNumLineSearchIterations
+     - 20
+     - maximum line-search iterations
+
 .. _api-askadam-parametertransform:
 
 Parameter space transform
@@ -243,6 +272,9 @@ Parameter space transform
    * - 'linear'
      - Adam optimises theta directly, rescaled to [0,1] via rescale01/unscale01. Starting points are rescale01(theta0) with optional uniform random perturbation.
      - Parameters are hard-clamped to [0,1] via set_boundary01 before optimisation, after every parameter update is implied by the transform, and again on the final and minimum-loss results after the loop. This is the original, fully backward-compatible behaviour.
+   * - 'sine'
+     - Adam optimises an unconstrained z; theta = lb + (ub-lb)*(sin(z)+1)/2 (MINUIT-style).
+     - Smooth, no clamping; the gradient vanishes only linearly near a bound, so parameters reach a bound faster than with 'sigmoid'.
 
 Both modes are implemented in ``unscale_parameters``/``rescale_parameters`` (dispatching on ``parameterTransform``) and rely on the lower-level ``rescale01``/``unscale01`` helpers - see Static utility methods below.
 
@@ -306,14 +338,14 @@ These are always active.
      - Default
      - Description
    * - fitting.iteration
-     - 4000 (docstring says 4000; check_set_default_basic code sets 1e4 - trust the code)
+     - 1e4
      - Stop when the maximum number of iterations is reached
    * - fitting.tol
      - 1e-3
      - Stop when total loss falls below this threshold
    * - fitting.convergenceValue
      - 1e-6
-     - Stop when the convergence signal falls below this threshold for patienceConvergence consecutive checks. NOTE: both the in-source docstring and earlier documentation stated 1e-8; the code sets 1e-6.
+     - Stop when the convergence signal falls below this threshold for patienceConvergence consecutive checks.
    * - fitting.patienceConvergence
      - 5 (= fitting.patience)
      - Number of consecutive checks below convergenceValue required before stopping
@@ -443,13 +475,13 @@ indicating that the loss landscape is genuinely flat.
      - Description
    * - fitting.convergenceStepTol
      - 1e-6
-     - Relative step-norm threshold. NOTE: this is active by default, not disabled - see warning below.
+     - Relative step-norm threshold (active by default; 0 disables).
    * - fitting.patienceStep
      - 5 (= fitting.patience)
      - Consecutive checks below threshold required before stopping
    * - fitting.convergenceGradTol
      - 1e-6
-     - Gradient-norm threshold. NOTE: this is active by default, not disabled - see warning below.
+     - Gradient-norm threshold (active by default; 0 disables). The diffusion tensor, NODDI and MAP-MRI classes set 0.
    * - fitting.patienceGrad
      - 5 (= fitting.patience)
      - Consecutive checks below threshold required before stopping

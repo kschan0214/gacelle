@@ -1106,8 +1106,8 @@ classdef mcmc < handle
         %   .repetition : no. of MCMC repetitions,          default = 1
         %   .thinning   : MCMC thinning interval,           default = every 20 iterations
         %   .burnin     : MCMC burn-in ratio,               default = 10%
-        %   .metric     : method to compute expected valur from posterior distribution, 'mean' (default) | 'median'
-        %   .algorithm  : MCMC algorithm 'MH': Metropolis-Hastings; 'GW': Goodman-Weare, 'MH' (default) | 'GW' 
+        %   .metric     : posterior summaries, cell of 'mean' | 'std' | 'median' | 'iqr' | 'mode', default = {'mean','std'}
+        %   .algorithm  : 'MH' (Metropolis-Hastings, default) | 'ensemble' (affine-invariant ensemble; legacy label 'GW')
         %   .StepSize   : Step size for Goodman-Weare,      default = 2
         %   .Nwalker    : number of walkers for Goodman-Weare,      default = 50
         %

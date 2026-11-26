@@ -303,7 +303,7 @@ Selecting a Mode
    * - Multi-compartment models (MCRMWI, GREMWI, SANDI, NEXI, AxCaliberSMT, mcmicro)
      - ``'sigmoid'``: lowest error at convergence in the per-model benchmark.
    * - Class defaults
-     - Chosen from the per-model benchmark at the default iteration budget; where the transforms tie (within 3%), ``'linear'``. ``'linear'``: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuDTI``, ``gpuDKI``, ``gpuNODDI``. ``'sine'``: ``gpuMEAxCaliberSMT``. ``'sigmoid'`` (askadam default): all other classes (for ``gpuIVIM``, ``'sine'`` was 2% better from the demo start but ``'sigmoid'`` 18% better from the default start).
+     - Chosen from the per-model benchmark at the default iteration budget; where the transforms tie (within 3%), ``'linear'``. ``'linear'``: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuDTI``, ``gpuDKI``, ``gpuNODDI``, ``gpuMAPMRI`` (linear least-squares problem). ``'sine'``: ``gpuMEAxCaliberSMT``. ``'sigmoid'`` (askadam default): all other classes (full table: :ref:`askadam-class-defaults`) (for ``gpuIVIM``, ``'sine'`` was 2% better from the demo start but ``'sigmoid'`` 18% better from the default start).
    * - Few, well-determined parameters (R2*, JointR1R2*, DTI, DKI, NODDI) with a small iteration budget
      - ``'linear'``: same result at convergence, reached in far fewer iterations.
    * - Debugging a forward model that produces NaN/Inf
