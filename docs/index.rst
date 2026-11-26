@@ -19,8 +19,8 @@ New here? Start with :ref:`gettingstarted-quick-start`, then :ref:`gettingstarte
    :name: sec-getstart
 
    installation/installation
-   getting_started/quick_start
    getting_started/introduction
+   getting_started/quick_start
    getting_started/data_conventions
    getting_started/choosing
    getting_started/output_handling

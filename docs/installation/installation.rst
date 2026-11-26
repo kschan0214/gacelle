@@ -16,11 +16,6 @@ excluding ``docs/``, ``sandbox/``, ``deprecated/`` and ``mpl_training/``
     addpath('/path/to/gacelle/');
     addpath_gacelle();
 
-If you need the raw, unfiltered behaviour instead, the old approach still
-works:
-
-``addpath(genpath('/path/to/gacelle/'))``
-
 It is recommended to use the latest Matlab version for the best compatibility of their Deep Learning Toolbox. We did most of the development and testings on R2023a, though in principle the package should be compatible to R2022b.
 
 You also need an NVIDIA GPU to be able to use GPU computing in Matlab. Check `this page <https://www.mathworks.com/help/parallel-computing/gpu-computing-requirements.html>`_ for more information about GPU computing in Matlab.
