@@ -39,7 +39,7 @@ to the mask.
 Choosing ``lambda``: the TV term is added to the mean data loss of the normalised signal, so a useful ``lambda``
 depends on the loss, the SNR and the protocol, and can change by orders of magnitude between data sets. Scan a few
 values on a slab (e.g. ×3 steps) and judge by the maps and by the medians in a region of interest. TV acts within each
-GPU memory segment. TV pulls each voxel towards its neighbours: it lowers noise but biases small structures and edges.
+GPU memory partition. TV pulls each voxel towards its neighbours: it lowers noise but biases small structures and edges.
 
 Model-specific regularisers and penalties
 -----------------------------------------

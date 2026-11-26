@@ -140,7 +140,7 @@ Options
 .. note::
    ``fitting.isComplex`` controls whether ``dfreqBKG`` and ``dpini`` (the residual background frequency and B1 phase offset parameters) are fitted at all: they are dropped from the model entirely when ``fitting.isComplex = false``, since they have no meaning for magnitude-only data. Real-valued (magnitude) input sets ``isComplex = false`` automatically.
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 

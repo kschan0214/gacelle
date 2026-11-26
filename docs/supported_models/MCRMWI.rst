@@ -355,7 +355,7 @@ Example:
 
 Reference: `Wharton, S., Bowtell, R., 2012. Fiber orientation-dependent white matter contrast in gradient echo MRI. PNAS 109, 18559–18564. <https://doi.org/10.1073/pnas.1211075109>`_
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 In vivo example
 ^^^^^^^^^^^^^^^

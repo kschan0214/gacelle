@@ -38,7 +38,7 @@ What happened
 
 * ``gpuDTI(bval, bvec)`` stores the acquisition: b-values in ms/µm² and gradient directions. Units are the same in
   every class (see :ref:`gettingstarted-data-conventions`).
-* ``estimate`` normalised the data, ran the automatic GPU memory manager (large volumes are fitted in segments),
+* ``estimate`` normalised the data, ran the automatic GPU memory manager (large volumes are fitted in partitions),
   fitted every voxel in the mask with the **askadam** solver (a GPU optimiser) and returned the maps in ``out.final``.
 * Options not set in ``fitting`` take the class defaults. Each model page lists every option with its default.
 

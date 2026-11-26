@@ -73,7 +73,7 @@ Options and defaults
      - ``'mcmc_bayes'``: population and spatial priors, other likelihoods (:ref:`mcmc-bayes`)
    * - ``autoMemManage``, ``NSegmentUser``
      - true, —
-     - GPU memory segmentation (:ref:`automatic_memory_management`)
+     - GPU memory partitioning (:ref:`automatic_memory_management`)
 
 Class defaults (all classes use the generic defaults except where shown; "—" means the generic default):
 

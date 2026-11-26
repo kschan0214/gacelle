@@ -19,9 +19,9 @@ Common problems
      - ``fitting.tol`` is an absolute loss threshold. With ``'L2'`` at high SNR the loss starts below it. Set
        ``fitting.tol = 0`` (the diffusion tensor, NODDI and MAP-MRI classes already do). See :ref:`askadam-convergence`.
    * - Results differ between a slab and the whole brain
-     - Spatial regularisation (TV) acts within each memory segment, and the Adam epsilon depends on the number of
+     - Spatial regularisation (TV) acts within each memory partition, and the Adam epsilon depends on the number of
        voxels. Use ``fitting.adamupdateEpsilonScaling = 'voxel'`` (:ref:`askadam-convergence-epsilon`) or fit one
-       segment (``fitting.autoMemManage``, :ref:`automatic_memory_management`).
+       partition (``fitting.autoMemManage``, :ref:`automatic_memory_management`).
    * - ``<Class>:singleSegment``
      - A ``mcmc_bayes`` prior couples voxels and the volume does not fit in GPU memory at once. Fit a slab.
    * - Second fit with the same object fails or behaves oddly
@@ -34,8 +34,8 @@ Common problems
    * - ``struct('params', {'a','b'})`` creates two structs
      - MATLAB builds a struct array from a cell value. Write ``struct('params', {{'a','b'}})`` for a cell field.
    * - Out of GPU memory
-     - The memory manager segments the volume automatically; if another job shares the GPU, set the number of
-       segments yourself (``fitting.NSegmentUser``).
+     - The memory manager partitions the volume automatically; if another job shares the GPU, set the number of
+       partitions yourself (``fitting.NSegmentUser``).
 
 Writing your own forward model
 ------------------------------

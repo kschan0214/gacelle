@@ -108,7 +108,7 @@ Options
 .. note::
    ``fitting.pulseType`` selects between the wide-pulse and narrow-pulse (Neuman) approximations for restricted diffusion within the spherical soma compartment; it has no effect on the neurite or extracellular compartments, which use the standard stick and isotropic-Gaussian signal forms regardless of this setting.
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 

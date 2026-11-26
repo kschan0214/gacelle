@@ -3,7 +3,7 @@
 mcmc_bayes.estimate_hyper_subset
 ================================
 
-*Experimental.* Learns the hierarchical (population) prior from a random subset of voxels, and returns a ``fitting`` structure with the prior fixed, for use on the whole volume. With a fixed prior the voxels are independent, so the whole-volume fit can be segmented by the memory manager. This is a way to use the hierarchical prior on volumes too large for one GPU call.
+*Experimental.* Learns the hierarchical (population) prior from a random subset of voxels, and returns a ``fitting`` structure with the prior fixed, for use on the whole volume. With a fixed prior the voxels are independent, so the whole-volume fit can be partitioned by the memory manager. This is a way to use the hierarchical prior on volumes too large for one GPU call.
 
 Usage
 -----

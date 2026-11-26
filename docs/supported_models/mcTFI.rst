@@ -122,7 +122,7 @@ Options
 .. note::
    ``fitting.lambdaTV`` and ``fitting.lambdaCSF`` both default to ``0`` (both regularisation terms off) via ``check_set_default``. Neither weight matches the published MEDI/MEDI+0 values directly: the regularisation terms here are means rather than sums and the fidelity is in ppm² rather than the original field units, so both need recalibrating on your own data regardless of published settings.
 
-``estimate()`` does **not** run GACELLE's automatic GPU memory manager: like :ref:`supportedmodels-PDF`, the dipole convolution and the TV term are both global operations, so the volume cannot be segmented along any spatial axis without changing the operator. Large volumes are handled only by zero-padding (``this.gapMinMM``), not by spatial segmentation.
+``estimate()`` does **not** run GACELLE's automatic GPU memory manager: like :ref:`supportedmodels-PDF`, the dipole convolution and the TV term are both global operations, so the volume cannot be partitioned along any spatial axis without changing the operator. Large volumes are handled only by zero-padding (``this.gapMinMM``), not by spatial partitioning.
 
 In vivo example
 ^^^^^^^^^^^^^^^

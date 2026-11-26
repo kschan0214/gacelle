@@ -92,7 +92,7 @@ Options
 .. note::
    Unlike ``gpuNEXI``, this class does not expose a working ``fitting.lmax`` option: the value is hardcoded to ``0`` everywhere it is used (``prepare_dwi_data``, ``compute_optimisation_weights``, ``estimate_prior``), so only the l=0 (orientation-averaged) rotational invariant is ever fitted. A ``fitting.lmax`` line appears in this file's ``fit()`` docstring but has no effect; it looks like it was copied from a related class and not wired up here.
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 

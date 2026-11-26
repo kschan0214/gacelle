@@ -1,7 +1,7 @@
 .. _api-askadam-optimisation:
 
 askadam.optimisation
-=====================
+====================
 
 ``optimisation()`` is GACELLE's Adam-based (or SGDM/RMSProp) gradient-descent parameter-estimation loop. Every GPU model class (``gpuNEXI``, ``gpuAxCaliberSMT``, etc.) calls ``askadam().optimisation(...)`` internally; this page documents that call directly, for anyone using it with a custom forward model outside the model-class framework. Other ``askadam`` methods are documented separately.
 
@@ -108,7 +108,7 @@ Optimiser
      - 1e-8
      - RMSProp numerical-stability epsilon
 
-With ``fitting.adamupdateEpsilonScaling = 'voxel'`` the Adam epsilon is divided by the number of voxels in the fit (or memory segment), so that the result does not depend on the volume size. See :ref:`askadam-convergence-epsilon`.
+With ``fitting.adamupdateEpsilonScaling = 'voxel'`` the Adam epsilon is divided by the number of voxels in the fit (or memory partition), so that the result does not depend on the volume size. See :ref:`askadam-convergence-epsilon`.
 
 Loss function
 ~~~~~~~~~~~~~
@@ -226,7 +226,7 @@ Deprecated
 .. _api-askadam-lbfgs:
 
 L-BFGS options (``optimiser = 'lbfgs'``)
------------------------------------------
+----------------------------------------
 
 All voxels share one line search and one curvature history (MATLAB ``lbfgsupdate``). Use it with the ``'L2'`` loss and
 ``fitting.convergenceStepTol = 0``. It works on simple models (R2*) but not on models whose parameters differ in
@@ -255,7 +255,7 @@ sensitivity by orders of magnitude (e.g. MCR-MWI); Adam remains the default.
 .. _api-askadam-parametertransform:
 
 Parameter space transform
---------------------------
+-------------------------
 
 ``fitting.parameterTransform`` controls how the bounded physical parameters are represented internally during gradient descent.
 
@@ -279,7 +279,7 @@ Parameter space transform
 Both modes are implemented in ``unscale_parameters``/``rescale_parameters`` (dispatching on ``parameterTransform``) and rely on the lower-level ``rescale01``/``unscale01`` helpers - see Static utility methods below.
 
 Output overview
-----------------
+---------------
 
 .. list-table::
    :widths: 22 78
@@ -320,13 +320,13 @@ Output overview
 
 
 Stopping criteria
-------------------
+-----------------
 
 ``askadam`` supports multiple stopping criteria that can be used independently or in combination.
 The optimisation terminates when **any** active criterion is satisfied.
 
 Basic stopping criteria
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~
 
 These are always active.
 
@@ -354,7 +354,7 @@ These are always active.
      - Shared default for all patience counters; individual patience* values override this
 
 Convergence model
-~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
 
 Controls how the convergence signal is computed from the loss. Applies to the loss-based stopping criterion above.
 
@@ -376,7 +376,7 @@ Controls how the convergence signal is computed from the loss. Applies to the lo
      - EMA decay factor ('ema' model only); higher values smooth more aggressively
 
 Robust convergence
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
 
 When enabled, detects voxels that are not improving relative to the rest of the population
 and downweights their contribution to the gradient computation. The convergence signal is
@@ -439,7 +439,7 @@ before it can be reinstated, giving the downweighting time to take effect.
     because ``extractdata`` breaks the autodiff graph - this is intentional.
 
 Additional convergence signals
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 These optional signals provide additional stopping criteria independent of ``robustConvergence``.
 Each uses the same ``patience`` mechanism as the loss-based criterion.
@@ -494,7 +494,7 @@ indicating that the loss landscape is genuinely flat.
     normalises gradients via its second moment estimate.
 
 Example: enabling robust convergence with EMA
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: matlab
 
@@ -507,7 +507,7 @@ Example: enabling robust convergence with EMA
     out = obj.optimisation(data, mask, weights, parameters, fitting, FWDfunc, varargin);
 
 Example script
----------------
+--------------
 
 .. literalinclude:: ../../../examples/Example_monoexponential_estimate_askadam.m
     :language: matlab

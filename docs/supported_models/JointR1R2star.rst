@@ -1,7 +1,7 @@
 .. _supportedmodels-JointR1R2star:
 
 gpuJointR1R2starMapping
-=========================
+=======================
 
 JointR1R2star jointly estimates R1 (=1/T1) and R2* from a single-compartment relaxometry model combining variable flip angle (VFA) spoiled gradient echo data with multi-echo GRE data. R1 is obtained from the DESPOT1 steady-state VFA signal model; R2* is obtained from the mono-exponential decay across echo times of the same acquisition, fitted jointly with R1 and the proton-density-weighted signal M0 in a single optimisation.
 
@@ -97,7 +97,7 @@ Options
    * - fitting.weightPower
      - Power order of the weight (default = 2)
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 

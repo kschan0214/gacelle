@@ -118,7 +118,7 @@ Bayesian priors (experimental)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'`` the class can be fitted with a population
-(hierarchical) and a spatial prior; the coupled priors need the whole volume in one GPU segment. See
+(hierarchical) and a spatial prior; the coupled priors need the whole volume in one GPU partition. See
 :ref:`mcmc-bayes` and the example below.
 
 Limitations

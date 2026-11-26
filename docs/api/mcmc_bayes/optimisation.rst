@@ -46,7 +46,7 @@ Likelihood
      - ``'gaussian_ricianmean'`` only: number of magnitude measurements averaged into each measurement, scalar or one entry per measurement (``> 0``); ``[]`` = 1. The single-measurement noise is ``sigma*sqrt(ricianNav/w)``
    * - ``fitting.ricianSigma``
      - ``[]``
-     - known noise of one magnitude measurement, ``'rician'`` and ``'gaussian_ricianmean'``: a scalar ``> 0``, or a per-voxel map with the spatial size of ``mask`` (or ``[1, Nvoxel]``), positive and finite inside the mask. ``'rician'``: the noise is fixed (not sampled; ``out.posterior.noise`` = the given value). ``'gaussian_ricianmean'``: fixes the noise inside the Rician mean, instead of ``ricianNav``. Model classes fill it from ``extraData.noiseSigma`` (map or scalar in input-data units, divided by the class's data normalisation) and slice it per GPU segment. Here it is in the units of the data passed to ``optimisation``
+     - known noise of one magnitude measurement, ``'rician'`` and ``'gaussian_ricianmean'``: a scalar ``> 0``, or a per-voxel map with the spatial size of ``mask`` (or ``[1, Nvoxel]``), positive and finite inside the mask. ``'rician'``: the noise is fixed (not sampled; ``out.posterior.noise`` = the given value). ``'gaussian_ricianmean'``: fixes the noise inside the Rician mean, instead of ``ricianNav``. Model classes fill it from ``extraData.noiseSigma`` (map or scalar in input-data units, divided by the class's data normalisation) and slice it per GPU partition. Here it is in the units of the data passed to ``optimisation``
 
 Sampler
 ^^^^^^^
@@ -109,7 +109,7 @@ A structure, or ``true`` for all defaults.
      - degrees of freedom of ``'t'`` (positive, fixed; only with ``distribution = 't'``)
    * - ``.labels``
      - ``[]``
-     - fixed segmentation labels: an integer map with the spatial size of ``mask`` (or ``[1, Nvoxel]``, mask order). Every distinct value inside the mask (``0`` included) is one group with its own ``N(mu_k, Sigma_k)``, learned from its voxels only (or fixed: ``.mu [d,K]``, ``.Sigma [d,d,K]``); ``K`` is implied (do not set another ``.K``); no ``.pi``; with ``'t'`` one Student-t per group; ``'jeffreys_half'`` needs more than ``2d-1`` voxels per group. Model classes fill it from ``extraData.priorLabels`` (not rescaled, sliced per GPU segment)
+     - fixed segmentation labels: an integer map with the spatial size of ``mask`` (or ``[1, Nvoxel]``, mask order). Every distinct value inside the mask (``0`` included) is one group with its own ``N(mu_k, Sigma_k)``, learned from its voxels only (or fixed: ``.mu [d,K]``, ``.Sigma [d,d,K]``); ``K`` is implied (do not set another ``.K``); no ``.pi``; with ``'t'`` one Student-t per group; ``'jeffreys_half'`` needs more than ``2d-1`` voxels per group. Model classes fill it from ``extraData.priorLabels`` (not rescaled, sliced per GPU partition)
    * - ``.labelValues``
      - ``[]``
      - the label value of each group, strictly increasing ``[1,K]``; ``[]`` = the sorted distinct labels inside the mask. Group ``k`` <-> ``labelValues(k)`` (also ``out.hyper.labels``)
@@ -218,6 +218,6 @@ Errors
    * - ``mcmc:forwardSize``
      - the forward model output is not ``[Nmeas, Nvoxel]`` (e.g. single-slice data passed as ``[x,y,Nmeas]`` instead of ``[x,y,1,Nmeas]``)
    * - ``<Class>:singleSegment``
-     - (model classes) a coupled prior while the data would be split into several GPU segments
+     - (model classes) a coupled prior while the data would be split into several GPU partitions
 
 See also :ref:`mcmc-bayes` and :ref:`tutorial-mcmc_bayes_tutorial`.

@@ -144,7 +144,7 @@ Options
 .. note::
    The data are normalised voxel-wise by the mean b = 0 signal for the fit; ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``). Background voxels (b = 0 signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis. As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.signalType``, so construct a new object for each fit with a different solver or signal type.
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 
@@ -209,7 +209,7 @@ Against the UCL NODDI toolbox (v1.0, model ``WatsonSHStickTortIsoV_B0``, default
      - 128 s (1000 voxels, 12 CPU workers)
 
 * **In vivo** (2 axial slices of the same dataset, 8036 voxels, the preprocessed standard DWI): in voxels with fiso < 0.7, 'full' and the UCL toolbox agree voxel by voxel (correlation 0.993-0.994 for ficvf, 0.998-1.000 for ODI, 0.999-1.000 for fiso; white-matter medians 0.527 / 0.529 for ficvf and 0.224 / 0.224 for ODI). The differences larger than 0.05 (3% of the voxels) are in CSF-like voxels (fiso > 0.7), where neither fit determines ficvf or ODI. 'rotinv' agrees as well for ficvf and fiso; its grey-matter ODI median is 0.04 lower without the noise floor and 0.004 lower with it (σ from the residual of a 'full' fit).
-* **Time**, whole brain (163780 voxels, 250 volumes, one NVIDIA L40S): 'full' 6.5 min, 'rotinv' 1.1 min (without the noise floor; about 3 times the iterations with it); the UCL toolbox would take about 4.4 h on 12 CPU workers at the measured 0.1 s per voxel per worker. GPU memory predicted by the memory manager: about 11.5 GB for 'full' and 1.7 GB for 'rotinv' (larger volumes are segmented automatically).
+* **Time**, whole brain (163780 voxels, 250 volumes, one NVIDIA L40S): 'full' 6.5 min, 'rotinv' 1.1 min (without the noise floor; about 3 times the iterations with it); the UCL toolbox would take about 4.4 h on 12 CPU workers at the measured 0.1 s per voxel per worker. GPU memory predicted by the memory manager: about 11.5 GB for 'full' and 1.7 GB for 'rotinv' (larger volumes are partitioned automatically).
 
 In vivo example
 ^^^^^^^^^^^^^^^

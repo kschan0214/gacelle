@@ -199,7 +199,7 @@ Black voxels in the kurtosis maps: constraint and spatial regularisation
 .. note::
    Choosing ``lambda``. The constraint ``lambda`` has the same meaning for every loss (0.1-10 behaved alike above; 1 is a reasonable default). With ``TVnormalise = true`` the TV ``lambda`` is normalised by the noise level, but its effect on the maps still depends on the SNR, the resolution and the tissue: at the same ``lambda``, the noisier ds006181 data (data-loss scale 2.8 times that of the in-house data) lost more AK than the in-house data. For the joint TV, ``lambda`` = 0.3 is a mild setting that removes most dark voxels at a few percent of AK, and ``lambda`` = 1 removes nearly all of them at 10-30% of AK (``'element'``: about 0.1 and 0.35). Judge on your data by the RK maps in high-FA white matter and by the medians of AK and RK in a tract of interest. Both penalties are off by default and the default fit is unchanged.
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 Bayesian priors (experimental)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

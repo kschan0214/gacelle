@@ -1,14 +1,14 @@
 .. _askadam-convergence:
 
 askAdam.m Convergence Options
-==============================
+=============================
 
 This page describes the convergence and stopping criteria available in ``askadam.m`` (v1.1). These options extend the basic ``fitting.convergenceValue`` / ``fitting.iteration`` controls with more robust alternatives designed for whole-volume qMRI fitting, where the aggregate loss can be dominated by a minority of poorly fitting voxels.
 
 All options are set as fields of the ``fitting`` structure before calling ``obj.optimisation(...)``. All new fields default to sensible values — existing scripts require no changes.
 
 Overview of Stopping Criteria
--------------------------------
+-----------------------------
 
 ``askadam.m`` stops when **any one** of the following conditions is met:
 
@@ -21,7 +21,7 @@ Overview of Stopping Criteria
 Criteria 3 and 4 are independent of ``fitting.robustConvergence``. Criterion 2 is affected by both ``fitting.convergenceModel`` and ``fitting.robustConvergence``.
 
 Convergence Model
-------------------
+-----------------
 
 ``fitting.convergenceModel`` controls how the convergence signal for the loss is computed at each iteration.
 
@@ -89,7 +89,7 @@ with :math:`\varepsilon = 10^{-8}` added to the denominator purely to avoid divi
    With ``convergenceModel = 'ema'``, the EMA already smooths transient dips before thresholding, so ``patienceConvergence = 1`` or ``2`` is often sufficient. The default of ``5`` adds a conservative extra layer that costs little in practice.
 
 Step Norm and Gradient Norm Convergence
------------------------------------------
+---------------------------------------
 
 These two signals are independent of ``fitting.robustConvergence`` and the convergence model. They provide complementary stopping criteria based on parameter movement and loss landscape flatness respectively.
 
@@ -118,7 +118,7 @@ With Adam, a small step norm does not necessarily imply a small gradient norm, b
 .. _askadam-convergence-epsilon:
 
 Adam Epsilon and Volume Size
------------------------------
+----------------------------
 
 The ``askadam.m`` loss is a **mean** over all voxels and measurements. This keeps the loss value, the convergence thresholds and the regularisation weights independent of how many voxels are fitted. A side effect is that the gradient of each voxel's parameters carries a factor :math:`1/N_\text{vox}`:
 
@@ -138,7 +138,7 @@ where :math:`\hat m_t` and :math:`\hat v_t` are the bias-corrected running means
 - :math:`|g| \gg \epsilon`: the step is about :math:`\alpha`, whatever the size of the gradient. Every parameter moves at a similar rate, which is what makes Adam suited to parameters of very different sensitivity.
 - :math:`|g| \ll \epsilon`: the step is about :math:`(\alpha/\epsilon)\, g`, i.e. plain gradient descent with a small learning rate. Weakly sensitive parameters then move very slowly, the loss stops improving, and the loss-based stopping rule ends the fit before they have converged. Their start values then act as a hidden prior.
 
-Because :math:`g \propto 1/N_\text{vox}`, a larger volume pushes more parameters into the second regime. With the default ``fitting.adamupdateEpsilon = 1e-8``, a model with weakly determined parameters can therefore give different results for a slab and a whole brain, or for memory segments of different size.
+Because :math:`g \propto 1/N_\text{vox}`, a larger volume pushes more parameters into the second regime. With the default ``fitting.adamupdateEpsilon = 1e-8``, a model with weakly determined parameters can therefore give different results for a slab and a whole brain, or for memory partitions of different size.
 
 .. list-table::
    :widths: 35 15 50
@@ -149,11 +149,11 @@ Because :math:`g \propto 1/N_\text{vox}`, a larger volume pushes more parameters
      - Description
    * - ``fitting.adamupdateEpsilonScaling``
      - ``'none'``
-     - ``'none'``: Adam uses ``fitting.adamupdateEpsilon`` as given (behaviour of earlier versions). ``'voxel'``: Adam uses ``fitting.adamupdateEpsilon`` divided by the number of voxels in the current fit (per memory segment when the volume is segmented). Applies to ``fitting.optimiser = 'adam'`` only.
+     - ``'none'``: Adam uses ``fitting.adamupdateEpsilon`` as given (behaviour of earlier versions). ``'voxel'``: Adam uses ``fitting.adamupdateEpsilon`` divided by the number of voxels in the current fit (per memory partition when the volume is partitioned). Applies to ``fitting.optimiser = 'adam'`` only.
 
 With ``'voxel'``, the update is the one Adam would take on the per-voxel loss (the sum over voxels of each voxel's mean loss). Scaling a gradient by :math:`c` scales :math:`\hat m_t` and :math:`\sqrt{\hat v_t}` by :math:`c`, so dividing :math:`\epsilon` by :math:`N_\text{vox}` is equivalent to multiplying the loss by :math:`N_\text{vox}`. In exact arithmetic the two are identical; in single precision they agree to rounding level. The loss, its reported value, the convergence criteria, ``fitting.convergenceGradTol`` and the balance between data fidelity and any regularisation term (``fitting.lambda`` or a custom regulariser) are unchanged, so no other setting needs re-tuning.
 
-**When to use** ``'voxel'``: when results should not depend on the volume size or on memory segmentation, and when a model has weakly determined parameters that should reach convergence. In tests on multi-compartment GRE myelin water imaging (``gpuMCRMWI``), ``'voxel'`` gave the same MWF for a slab fitted alone, the same slab inside a 4x larger volume, and its two halves fitted separately (median voxelwise differences 0.01 pp, against 0.25 to 0.36 pp with ``'none'``), and reproduced a fully converged fit (epsilon 1e-12) to within 0.04 pp.
+**When to use** ``'voxel'``: when results should not depend on the volume size or on memory partitioning, and when a model has weakly determined parameters that should reach convergence. In tests on multi-compartment GRE myelin water imaging (``gpuMCRMWI``), ``'voxel'`` gave the same MWF for a slab fitted alone, the same slab inside a 4x larger volume, and its two halves fitted separately (median voxelwise differences 0.01 pp, against 0.25 to 0.36 pp with ``'none'``), and reproduced a fully converged fit (epsilon 1e-12) to within 0.04 pp.
 
 .. warning::
    ``'voxel'`` removes the implicit damping of weakly determined parameters by early stopping. Such parameters then move to wherever the data (and any model mismatch) pull them. If they should stay within a plausible range, add an explicit prior through a custom regularisation function, and inspect the parameter maps. ``'voxel'`` changes results compared with the default, so it is opt-in.
@@ -169,7 +169,7 @@ Example:
    out = askadam().optimisation(data, mask, weights, parameters, fitting, FWDfunc, varargin);
 
 Quick Reference: Default Behaviour (v1.1)
-------------------------------------------
+-----------------------------------------
 
 With all defaults, ``askadam.m`` v1.1 will:
 
@@ -191,7 +191,7 @@ from v1.2, see :ref:`askadam-class-defaults`)::
    fitting.convergenceGradTol  = 0;
 
 Example: Default Settings
---------------------------
+-------------------------
 
 No additional fields are required — the defaults are active automatically:
 
@@ -204,7 +204,7 @@ No additional fields are required — the defaults are active automatically:
    out = askadam().optimisation(data, mask, weights, parameters, fitting, FWDfunc, varargin);
 
 Example: Disabling Robust Convergence
----------------------------------------
+-------------------------------------
 
 .. code-block:: matlab
 
@@ -215,7 +215,7 @@ Example: Disabling Robust Convergence
    out = askadam().optimisation(data, mask, weights, parameters, fitting, FWDfunc, varargin);
 
 Example: Replicating v1.0 Behaviour
---------------------------------------
+-----------------------------------
 
 .. code-block:: matlab
 
@@ -232,7 +232,7 @@ Example: Replicating v1.0 Behaviour
 .. _askadam-robust-convergence:
 
 Robust Convergence and Outlier Handling (Experimental)
--------------------------------------------------------
+------------------------------------------------------
 
 When ``fitting.robustConvergence = true``, ``askadam.m`` identifies voxels whose loss is not improving relative to the main population and reduces their gradient contribution. The convergence signal (loss-based) is then computed on the main population only, preventing a small number of persistently difficult voxels from masking genuine convergence of the majority.
 

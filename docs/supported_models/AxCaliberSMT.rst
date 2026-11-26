@@ -1,7 +1,7 @@
 .. _supportedmodels-AxCaliberSMT:
 
 gpuAxCaliberSMT
-===================
+===============
 
 AxCaliberSMT estimates a per-voxel, orientation-invariant axon diameter index from multi-shell diffusion MRI. It generalises the original single-fibre AxCaliber model (restricted diffusion in cylindrical axons) under the spherical mean technique (SMT) framework, which removes the confounding effects of fibre orientation dispersion and crossing fibres by averaging the diffusion signal over all sampled directions within each shell prior to model fitting. The signal is modelled as a three-compartment mixture of intra-axonal (cylindrically restricted), extra-axonal (hindered, Gaussian), and CSF (free, isotropic) diffusion.
 
@@ -96,7 +96,7 @@ Options
    * - fitting.start
      - Starting point method, 'likelihood' (default) | 'default' | 1xM parameters array
 
-``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in partitions (:ref:`automatic_memory_management`).
 
 More options:
 

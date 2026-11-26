@@ -21,7 +21,7 @@ How a fit runs
 
 Inside a model class's ``estimate``:
 
-1. the data are rescaled (:ref:`gettingstarted-data-conventions`) and the volume is split into GPU segments if needed
+1. the data are rescaled (:ref:`gettingstarted-data-conventions`) and the volume is split into GPU partitions if needed
    (:ref:`automatic_memory_management`);
 2. a starting point is computed (``fitting.start``): ``'prior'`` (a closed-form or grid estimate, e.g. a log-linear
    tensor fit or a dictionary search), ``'likelihood'`` (the best match in a simulated dictionary),
@@ -89,7 +89,7 @@ The full list with defaults is in the API reference (:ref:`api-askadam-optimisat
      - ``'sgdm'``, ``'rmsprop'``, ``'lbfgs'`` (:ref:`api-askadam-lbfgs`)
    * - ``autoMemManage``, ``NSegmentUser``
      - true, —
-     - GPU memory segmentation (:ref:`automatic_memory_management`)
+     - GPU memory partitioning (:ref:`automatic_memory_management`)
 
 .. _askadam-class-defaults:
 

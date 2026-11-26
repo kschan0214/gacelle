@@ -94,13 +94,13 @@ Magnitude, real and complex data
   ``gpuR2starMapping`` with ``fitting.signalMode = 'real'``.
 * The GRE myelin water classes fit complex data (magnitude and phase) by default.
 
-Large volumes and segments
---------------------------
+Large volumes and partitions
+----------------------------
 
-``estimate`` checks the free GPU memory and, if the volume does not fit, splits it into segments that are fitted one
+``estimate`` checks the free GPU memory and, if the volume does not fit, splits it into partitions that are fitted one
 after another (:ref:`automatic_memory_management`). Results are the same as one fit for voxel-wise models.
-Two exceptions: spatial regularisation (TV) acts within each segment, and priors that couple voxels
-(``mcmc_bayes`` population and spatial priors) need the whole volume in one segment — the class stops with
+Two exceptions: spatial regularisation (TV) acts within each partition, and priors that couple voxels
+(``mcmc_bayes`` population and spatial priors) need the whole volume in one partition — the class stops with
 ``<Class>:singleSegment`` otherwise; fit a slab instead.
 
 One object per fit

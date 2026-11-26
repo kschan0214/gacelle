@@ -76,7 +76,7 @@ Which solver
    * - ``'mcmc'`` with ``mcmcClass = 'mcmc_bayes'`` (experimental)
      - MCMC with population (hierarchical) and spatial (MRF) priors, Rician and marginal likelihoods.
      - Low SNR, weakly determined parameters, group priors per tissue label.
-     - Like MCMC, whole volume in one GPU segment.
+     - Like MCMC, whole volume in one GPU partition.
    * - ``'lsq'``, ``'admm'`` (MAP-MRI only)
      - Closed-form regularised least squares; exact positivity constraint.
      - MAP-MRI.

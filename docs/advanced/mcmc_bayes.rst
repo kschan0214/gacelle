@@ -60,7 +60,7 @@ Every model class that supports MCMC accepts ``fitting.mcmcClass = 'mcmc_bayes'`
 Supported models: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuGREMWI``, ``gpuAxCaliberSMT``, ``gpuNEXI``, ``gpuSANDI``, ``gpumcmicro``, ``gpuIVIM``, ``gpuDTI``, ``gpuDKI`` and ``gpuMCRMWI`` (experimental: its MH chains mix poorly, so check R-hat). Each of these models, except IVIM, DTI, DKI and MCRMWI, has an in vivo demo ``demo_<class>_invivo_bayes.m`` in its folder; see :ref:`tutorial-mcmc_bayes_tutorial` for a simulated example.
 
 .. important::
-   The hierarchical prior (with free population parameters) and the spatial prior couple all voxels, so the whole volume must be fitted in **one GPU call**. If the automatic memory manager would split the data into several segments, ``estimate()`` stops with the error ``<Class>:singleSegment``. Fit a slab of slices or a region of interest, or use a GPU with more memory. The in vivo demos use a central slab of 8 slices.
+   The hierarchical prior (with free population parameters) and the spatial prior couple all voxels, so the whole volume must be fitted in **one GPU call**. If the automatic memory manager would split the data into several partitions, ``estimate()`` stops with the error ``<Class>:singleSegment``. Fit a slab of slices or a region of interest, or use a GPU with more memory. The in vivo demos use a central slab of 8 slices.
 
 Choosing the likelihood
 -----------------------
@@ -154,7 +154,7 @@ What it does depends on the likelihood:
 
 Units: give ``extraData.noiseSigma`` in the units of your **input data** (the noise of one raw magnitude measurement). Every model class divides it by the same per-voxel factor as the data: ``gpuR2starMapping``, ``gpuJointR1R2starMapping``, ``gpuGREMWI`` and the sandbox ``gpuAxonalT2model`` by their global scale factor, ``gpuIVIM`` by the lowest-b signal, ``gpuDTI`` and ``gpuDKI`` by the mean b = 0 signal, and ``gpuAxCaliberSMT``, ``gpuNEXI``, ``gpuSANDI`` and ``gpumcmicro`` (and ``gpuMEAxCaliberSMT``) by the b = 0 signal when they compute the spherical mean from full DWI data. The fixed ``noise`` output is then in the fitted (normalised) units, as without a map. If the input data are already normalised (e.g. spherical means divided by b = 0), the class does not normalise them and the map is used as given, so it must be in the same normalised units (:math:`\sigma/S_0`). A scalar ``fitting.ricianSigma`` is never rescaled: it is in the units of the fitted data.
 
-The map works with the automatic GPU memory manager: the model classes slice it with the data for each segment. It must have the spatial size of the full volume; a map of another size is an error (``mcmc_bayes:ricianSigma``). The map is only used with ``fitting.mcmcClass = 'mcmc_bayes'``; otherwise it is ignored with the warning ``mcmc_bayes:noiseSigmaUnused``.
+The map works with the automatic GPU memory manager: the model classes slice it with the data for each partition. It must have the spatial size of the full volume; a map of another size is an error (``mcmc_bayes:ricianSigma``). The map is only used with ``fitting.mcmcClass = 'mcmc_bayes'``; otherwise it is ignored with the warning ``mcmc_bayes:noiseSigmaUnused``.
 
 Low-SNR guidance
 ^^^^^^^^^^^^^^^^
@@ -199,7 +199,7 @@ Hierarchical prior (BSP)
      - fixed segmentation labels: one population per label value, see `Segmentation labels`_ (model classes: ``extraData.priorLabels``)
    * - ``.fixed``
      - ``false``
-     - ``true``: use the given ``.mu`` and ``.Sigma`` (and ``.pi`` for ``K > 1``) instead of learning them; voxels are then independent and can be segmented
+     - ``true``: use the given ``.mu`` and ``.Sigma`` (and ``.pi`` for ``K > 1``) instead of learning them; voxels are then independent and can be partitioned
    * - ``.mu``, ``.Sigma``, ``.pi``
      - ``[]``
      - fixed population parameters (transformed space), required with ``fixed = true``
@@ -253,7 +253,7 @@ If a segmentation is available, ``prior.hierarchical.labels`` gives every labell
 * a tract-specific prior: the corticospinal tract (larger axons) as its own group inside the rest of the white matter, with grey matter and CSF as further groups, so that the tract is not pulled towards the white-matter population;
 * deep grey-matter nuclei with their own R2* population.
 
-With a model class, pass the label map in ``extraData`` (like a noise map, it is taken out of ``extraData`` before the forward model, not rescaled, and sliced with the data for each GPU segment):
+With a model class, pass the label map in ``extraData`` (like a noise map, it is taken out of ``extraData`` before the forward model, not rescaled, and sliced with the data for each GPU partition):
 
 .. code-block:: matlab
 

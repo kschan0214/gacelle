@@ -64,7 +64,7 @@ I/O overview
     'noise' is always required in fitting.modelParams.
 
 Memory management
--------------------
+-----------------
 
 .. list-table::
    :widths: 25 15 60
@@ -75,7 +75,7 @@ Memory management
      - Description
    * - ``fitting.autoMemManage``
      - ``true``
-     - See :doc:`/advanced/automatic_memory_management` - segments the input into density-balanced, halo-padded chunks fitted sequentially when the full volume would not fit in available VRAM. Applies to ``metropolis_hastings`` the same way it does to ``askadam.m``.
+     - See :doc:`/advanced/automatic_memory_management` - partitions the input into density-balanced, halo-padded chunks fitted sequentially when the full volume would not fit in available VRAM. Applies to ``metropolis_hastings`` the same way it does to ``askadam.m``.
    * - ``fitting.segmentOverlap``
      -
      - See :doc:`/advanced/automatic_memory_management`
