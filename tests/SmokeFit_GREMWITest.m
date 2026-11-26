@@ -16,6 +16,15 @@ classdef SmokeFit_GREMWITest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function testRealInputDetected(testCase)
+            % real-valued data switch the complex model off (fitting.isComplex = false); complex data keep it on
+            % (before 26 Nov 2026 check_set_default set the field on its input instead of its output)
+            f = gpuGREMWI.check_set_default(struct('solver', 'askadam'), ones(2, 2, 1, 4));
+            testCase.verifyFalse(logical(f.isComplex));
+            f = gpuGREMWI.check_set_default(struct('solver', 'askadam'), complex(ones(2, 2, 1, 4), 0.1));
+            testCase.verifyTrue(logical(f.isComplex));
+        end
+
         function testAskadamFitRunsAndIsFinite(testCase)
             gacelletest.assumeGPU(testCase);
 

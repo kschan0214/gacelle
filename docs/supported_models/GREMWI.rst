@@ -100,7 +100,7 @@ Options
    * - fitting.solver
      - Solver used for estimation, 'askadam' (default) | 'mcmc'. See note below.
    * - fitting.isComplex
-     - Fit complex-valued data (real+imaginary), true (default) | false. See note below.
+     - Fit complex-valued data (real+imaginary), true (default; false automatically for real-valued data) | false. See note below.
    * - fitting.start
      - Starting point method, 'prior' (default, closed-form) | 1xM parameters array
    * - fitting.isWeighted
@@ -121,7 +121,7 @@ Options
      - Extracellular water R2* is a free parameter, default = true
 
 .. note::
-   ``fitting.isComplex`` controls whether ``dfreqBKG`` and ``dpini`` (the residual background frequency and B1 phase offset parameters) are fitted at all: they are dropped from the model entirely when ``fitting.isComplex = false``, since they have no meaning for magnitude-only data. Note that ``check_set_default`` only downgrades ``isComplex`` to ``false`` automatically when the input ``data`` array is real-valued on a local copy of ``fitting`` that is not the one returned to the caller; if you are passing genuinely magnitude data, set ``fitting.isComplex = false`` explicitly rather than relying on auto-detection.
+   ``fitting.isComplex`` controls whether ``dfreqBKG`` and ``dpini`` (the residual background frequency and B1 phase offset parameters) are fitted at all: they are dropped from the model entirely when ``fitting.isComplex = false``, since they have no meaning for magnitude-only data. Real-valued (magnitude) input sets ``isComplex = false`` automatically.
 
 ``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 

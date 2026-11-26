@@ -838,7 +838,7 @@ classdef gpuGREMWI < handle
 
             
             if ~isfield(fitting,'isComplex');   fitting2.isComplex = true; end
-            if isreal(data);                    fitting.isComplex = false;  end
+            if isreal(data);                    fitting2.isComplex = false; end
 
         end
 
