@@ -718,7 +718,7 @@ classdef gpuSANDI < handle
         
             % Sl0 (clinical SANDI: Da fixed, De tied to the fractions)
             if this.isClinical
-                s = this.Sl0(pars.Rs, pars.fs, pars.f, this.DaClinical, gpuSANDI.clinical_De(pars.fs, pars.f, this.D0Clinical), pulseType, solver);
+                s = this.Sl0(pars.Rs, pars.fs, pars.f, this.DaClinical + 0 .* pars.fs, gpuSANDI.clinical_De(pars.fs, pars.f, this.D0Clinical), pulseType, solver);   % Da as an array like the parameters (arrayfun in the MCMC path)
             else
                 s = this.Sl0(pars.Rs, pars.fs, pars.f, pars.Da, pars.De, pulseType, solver);
             end

@@ -34,7 +34,7 @@ At a glance
    * - Fitted parameters
      - S0, MWF, IWF, R2* and frequency shift of the myelin, intra- and extra-axonal water, background frequency, initial phase
    * - Solvers
-     - askadam (recommended), mcmc (MH, ensemble), mcmc_bayes; MCMC does not converge on in vivo data (see In vivo example)
+     - askadam (recommended), mcmc (MH, ensemble), mcmc_bayes; on the demo data MCMC did not converge within the runs tested (see In vivo example)
    * - askadam defaults
      - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
    * - Demos

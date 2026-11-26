@@ -93,6 +93,36 @@ chains with adaptation and check convergence:
     out = gpuNODDI(bval, bvec).estimate(data, mask, [], fitting);
     out.diagnostics.rhat          % per parameter; aim for <= 1.01
 
+.. _mcmc-convergence:
+
+Checking convergence
+--------------------
+
+R-hat compares the variation within each chain with the variation between chains; values close to 1 (≤ 1.01) mean
+the chains agree. A few practices make the check informative:
+
+* **Start the chains apart.** With ``overdisp`` > 0 each additional chain starts from a perturbed point
+  (``u0 + overdisp·W·randn`` in the transformed parameter space). Chains that start from the same point can agree
+  simply because they have not moved far, which makes R-hat look better than the mixing is. A value of 0.1–0.5 is a
+  reasonable range; compare the results of two settings.
+* **Look at all voxels, not a summary.** ``out.diagnostics.rhat.<parameter>`` is a map. Report the fraction of voxels
+  with R-hat above 1.01 (and above 1.1) per parameter; a median over the mask can be close to 1 while a large share of
+  voxels has not converged.
+* **Compare the posterior width with the prior range.** With uniform priors, a posterior standard deviation close to
+  0.29 of the parameter range (the SD of a uniform distribution) means the data constrain that parameter only weakly at
+  this protocol and SNR. The sampler then moves slowly along that direction, and the posterior mean stays close to the
+  middle of the range. This is a property of the data and the model at the given protocol, not a fault of the sampler,
+  and longer chains reduce but do not remove it.
+* **What helps:** more iterations; fixing or tying parameters that the protocol cannot inform (e.g. the clinical
+  SANDI option, which fixes ``Da`` and ties ``De`` to the volume fractions); population or tissue-label priors with
+  ``mcmc_bayes``; or a point estimate with askadam, reported with its limitations.
+
+Example, the demo data at the protocol of each model (one slice, 4 chains of 10\ :sup:`5` iterations,
+``overdisp`` 0.5): for SANDI, 70% of the voxels had R-hat above 1.01 for ``Rs`` and 68% for ``De``, and the posterior
+SD of ``Da`` and ``De`` was 0.27 and 0.25 of their ranges; for NEXI, 56% of the voxels were above 1.01 for ``Da``
+(posterior SD 0.25 of its range), whereas ``De`` and ``fa`` were well constrained (0.06 and 0.11). The model pages give
+the results for each model.
+
 Outputs
 -------
 

@@ -39,6 +39,7 @@ MCMC solver
 
 Model options
 ^^^^^^^^^^^^^
+* **Bug fix:** the clinical ``gpuSANDI`` model (``fitting.model = 'clinical'``) failed with ``fitting.solver = 'mcmc'`` (the fixed ``Da`` did not broadcast in the MCMC forward model); test added.
 * **Bug fix:** ``gpuGREMWI`` detects real-valued (magnitude) input again and sets ``fitting.isComplex = false`` automatically (``check_set_default`` set the field on its input instead of its output, so magnitude data were fitted with the complex model unless ``isComplex = false`` was given).
 * **Behaviour change:** ``gpuMCRMWI`` askadam defaults ``fitting.tol = 1e-4`` and ``fitting.convergenceValue = 1e-5``. askadam's generic absolute loss threshold (``tol = 1e-3``) is above the weighted, normalised loss of in vivo data and stopped the fit after about 250 iterations with MWF still at its uniform starting value (flat MWF maps); the new values are those validated for in vivo MCR-MWI fits. Set ``tol = 1e-3`` and ``convergenceValue = 1e-6`` to reproduce earlier results.
 * New opt-in ``fitting.model = 'clinical'`` of ``gpuSANDI`` (clinical SANDI, Lee et al. 2026): ``Rs`` (1–12 µm), ``fs`` and ``f`` are fitted, ``Da`` is fixed (``fitting.clinicalDa``, 1.85 µm²/ms) and ``De`` is tied to the volume fractions (``fitting.clinicalD0``, 3 µm²/ms); derived maps ``fneurite``, ``fextra``, ``De``, ``Da``. The default ``'standard'`` model is unchanged. See :ref:`supportedmodels-SANDI`.

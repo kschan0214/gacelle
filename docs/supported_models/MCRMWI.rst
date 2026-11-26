@@ -21,7 +21,7 @@ At a glance
    * - Fitted parameters
      - as GREMWI plus R1 of the intra-/extra-axonal water (``R1IEW``) and the exchange rate ``kIEWM``
    * - Solvers
-     - askadam (recommended; optional priors), mcmc (MH), mcmc_bayes; MCMC does not converge on in vivo data (see In vivo example)
+     - askadam (recommended; optional priors), mcmc (MH), mcmc_bayes; on the demo data MCMC did not converge within the runs tested (see In vivo example)
    * - askadam defaults
      - ``initialLearnRate`` 0.003, ``decayRate`` 0.0005, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
    * - Demos

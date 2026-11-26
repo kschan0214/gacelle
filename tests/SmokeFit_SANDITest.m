@@ -80,6 +80,21 @@ classdef SmokeFit_SANDITest < matlab.unittest.TestCase
             testCase.verifyError(@() gpuSANDI.check_set_default(struct('model', 'simple')), 'gpuSANDI:model');
         end
 
+        function testClinicalMCMCRuns(testCase)
+            % clinical model with MCMC (MH): the fixed Da must broadcast like the sampled parameters
+            gacelletest.assumeGPU(testCase);
+            rng(3); gpurng(3);
+            b = [0.05, 0.3, 0.8, 1.5, 2.3, 3.5]; N = 6;
+            o = gpuSANDI(b, 6 * ones(size(b)), 13 * ones(size(b)), 2);
+            o.updateProperty(gpuSANDI.check_set_default(struct('solver', 'askadam', 'model', 'clinical')));
+            s = o.FWD(struct('Rs', 6 + rand(1, N), 'fs', 0.3 * ones(1, N), 'f', 0.5 * ones(1, N)), 'wide');
+            y = permute(s + randn(size(s)) / 100, [3 2 4 1]);
+            f = struct('solver', 'mcmc', 'model', 'clinical', 'algorithm', 'MH', 'iteration', 200, 'burnin', 0.5, 'thinning', 5);
+            out = gpuSANDI(b, 6 * ones(size(b)), 13 * ones(size(b)), 2).estimate(y, true(size(y, 1:3)), [], f);
+            testCase.verifyTrue(all(isfinite(out.mean.fs(:))) && all(isfinite(out.mean.Rs(:))));
+            testCase.verifyTrue(isfield(out.mean, 'De') && isfield(out.mean, 'fneurite'));
+        end
+
         function testClinicalFit(testCase)
             % clinical SANDI phantom (Da 1.85, Ds 2, De tied), askadam: fs and f recovered, derived outputs present
             gacelletest.assumeGPU(testCase);
