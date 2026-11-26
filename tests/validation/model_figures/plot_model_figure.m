@@ -10,7 +10,8 @@ for p = 1:nr
     if isempty(cl); v = R(1).maps.(show{p,1}); v = sort(v(mask)); cl = [0 v(round(0.99*numel(v)))]; end
     for r = 1:nc
         ax = nexttile(tl); v = R(r).maps.(show{p,1});
-        if isempty(v); axis off; text(0.5, 0.5, 'n/a', 'HorizontalAlignment', 'center'); else; imagesc(rot90(v(:,:,s) .* mask(:,:,s)), cl); axis image off; colormap(ax, gray); end
+        if isempty(v); axis off; text(0.5, 0.5, 'n/a', 'HorizontalAlignment', 'center'); else; imagesc(rot90(v(:,:,s) .* mask(:,:,s)), cl); axis image off; end
+        colormap(ax, gray); clim(ax, cl);   % also on n/a panels, so the colour bar of the row is right
         if r == nc; colorbar(ax); end
         if p == 1; t = sprintf('%s\n%.1f s', R(r).label, R(r).tt); if isfinite(R(r).rhat); t = sprintf('%s, R-hat %.2f', t, R(r).rhat); end; title(t, 'FontSize', 10, 'Interpreter', 'none'); end
         if r == 1; text(-0.06, 0.5, show{p,1}, 'Units', 'normalized', 'Rotation', 90, 'HorizontalAlignment', 'center', 'FontWeight', 'bold', 'Interpreter', 'none'); end

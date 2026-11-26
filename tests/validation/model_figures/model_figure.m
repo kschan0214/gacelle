@@ -83,9 +83,10 @@ switch model
         show = {'fs', [0 0.6]; 'Rs', [0 12]; 'f', [0 1]};
     case 'NEXI'
         X = load_dwi_demo(ns); k = X.bval == 0 | X.bval > 2; [y, E] = dwi_sub(X, k);
+        E.noiseSigma = mppca_b0_noise(X);                                        % noise map: MP-PCA on the b = 0 volumes
         fit = @(f) gpuNEXI(X.bval(k), X.BDELTA(k)).estimate(y, X.mask, E, f);
-        runs = {'askadam', AS(); 'mcmc (mean)', MC};
-        show = {'fa', [0 1]; 'ra', [0 0.1]; 'Da', [0 3]; 'De', [0 3]};
+        runs = {'askadam', AS(); 'askadam, ricianmean', AS('noiseModel', 'ricianmean'); 'mcmc (mean)', MC};
+        show = {'fa', [0 1]; 'ra', [0 0.2]; 'Da', [0 3]; 'De', [0 3]; 'tex', [0 60]};
     case 'AxCaliberSMT'
         X = load_dwi_demo(ns); k = true(size(X.bval)); [y, E] = dwi_sub(X, k);
         fit = @(f) gpuAxCaliberSMT(X.bval, X.ldelta, X.BDELTA, 1.7, 1.7, 1.7, 3).estimate(y, X.mask, E, f);
@@ -155,6 +156,19 @@ pctRunOnAll(sprintf('addpath(genpath(''%s'')); if exist(''%s'', ''dir''); addpat
 parfor k = 1:n; [~, ~, ml] = ThreeStageFittingVoxel(Y(:, k), protocol, model); ML(k, :) = ml; end
 put = @(v) reshape(accumarray(iv, v, [numel(mask) 1]), size(mask));
 out.final.ficvf = put(ML(:, 1)); out.final.fiso = put(ML(:, 4)); out.final.ODI = put(2/pi * atan(1 ./ (10 * ML(:, 3))));
+end
+
+function n = mppca_b0_noise(X)
+% noise map [x,y,z] of the demo slab: MP-PCA (MRtrix dwidenoise) on the b = 0 volumes of the whole preprocessed volume.
+% Needs MRtrix 3; set the environment variable GACELLE_MRTRIX to its bin folder if it is not on the path.
+bin = getenv('GACELLE_MRTRIX'); P = fullfile(getenv('HOME'), 'Downloads', 'ds006181', 'derivatives', 'preprocessed_dwi', 'sub-01');
+f = fullfile(P, 'sub-01_preprocessed_dwi.nii.gz');
+b = readmatrix(fullfile(P, 'sub-01_preprocessed_dwi.bval'), 'FileType', 'text'); idx = strjoin(string(find(b == 0) - 1), ',');
+t = tempname; mkdir(t); c = onCleanup(@() rmdir(t, 's'));
+cmd = sprintf('"%s" -quiet "%s" -coord 3 %s "%s" && "%s" -quiet -noise "%s" "%s" "%s"', fullfile(bin, 'mrconvert'), f, idx, ...
+    fullfile(t, 'b0.nii'), fullfile(bin, 'dwidenoise'), fullfile(t, 'noise.nii'), fullfile(t, 'b0.nii'), fullfile(t, 'b0_den.nii'));
+[s, msg] = system(cmd); if s ~= 0; error('model_figure:mrtrix', 'MRtrix dwidenoise failed (set GACELLE_MRTRIX):\n%s', msg); end
+n = double(niftiread(fullfile(t, 'noise.nii'))); n = n(:, :, X.z) .* X.mask;
 end
 
 function [y, E] = dwi_sub(X, k)

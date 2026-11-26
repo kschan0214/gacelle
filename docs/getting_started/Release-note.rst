@@ -39,6 +39,8 @@ MCMC solver
 
 Model options
 ^^^^^^^^^^^^^
+* New opt-in fitting.noiseModel = 'ricianmean' of gpuNEXI (askadam and mcmc, lmax = 0): the forward model returns the Rician mean of the spherical-mean signal, with the noise SD in extradata.noiseSigma; the 'likelihood' starting points use the same noise floor. Default fits are unchanged (bitwise). Helper utils.rician_mean_smooth (differentiable Rician mean).
+* gpuNEXI returns the exchange time tex = (1 − fa)/ra [ms] with every estimate (MCMC: from the posterior samples).
 * **Bug fix:** the clinical ``gpuSANDI`` model (``fitting.model = 'clinical'``) failed with ``fitting.solver = 'mcmc'`` (the fixed ``Da`` did not broadcast in the MCMC forward model); test added.
 * **Bug fix:** ``gpuGREMWI`` detects real-valued (magnitude) input again and sets ``fitting.isComplex = false`` automatically (``check_set_default`` set the field on its input instead of its output, so magnitude data were fitted with the complex model unless ``isComplex = false`` was given).
 * **Behaviour change:** ``gpuMCRMWI`` askadam defaults ``fitting.tol = 1e-4`` and ``fitting.convergenceValue = 1e-5``. askadam's generic absolute loss threshold (``tol = 1e-3``) is above the weighted, normalised loss of in vivo data and stopped the fit after about 250 iterations with MWF still at its uniform starting value (flat MWF maps); the new values are those validated for in vivo MCR-MWI fits. Set ``tol = 1e-3`` and ``convergenceValue = 1e-6`` to reproduce earlier results.
@@ -75,7 +77,7 @@ Release date: 9 September 2026 (`GitHub release <https://github.com/kschan0214/g
 Full diff since v1.0: `v1.0...v1.1 <https://github.com/kschan0214/gacelle/compare/v1.0...v1.1>`_.
 
 New QSM module
-^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^
 * New ``qsm/`` module, added as a new category of model class alongside the existing microstructure/relaxometry ones:
 
   * ``gpumcTFI`` - multi-echo complex Total Field Inversion: jointly reconstructs a preconditioned susceptibility map, R2*, M0 and a phase offset directly from raw complex multi-echo GRE data in a single nonlinear fit, combining mono-exponential R2* decay with the dipole-convolved local field's phase evolution across echoes (see :ref:`supportedmodels-mcTFI`). Spatial regularisation follows the MEDI family (anatomically-weighted TV, optional automatic CSF zero-referencing), implemented via a new internal ``+MEDI_helper`` package.
@@ -83,7 +85,7 @@ New QSM module
 * ``R2starMapping`` (single-compartment mono-exponential R2* decay) is now documented and packaged as its own standalone model rather than only as a component of the joint VFA-R1/R2* fit (see :ref:`supportedmodels-R2starMapping`); its implementation was also rewritten alongside the other model classes described below.
 
 Unified solver architecture
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
 * Every model class now exposes a single ``fitting.solver = 'askadam' | 'mcmc'`` option and one ``estimate(...)`` entry point, replacing the previous pattern of separate ``gpu<Model>`` / ``gpu<Model>mcmc`` classes per solver (e.g. ``gpuNEXI`` + ``gpuNEXImcmc``, ``gpuJointR1R2starMapping`` + ``gpuJointR1R2starMappingmcmc``, ``gpuAxCaliberSMT`` + ``gpuAxCaliberSMTmcmc`` are each now a single class). The old solver-specific classes have been removed from the main model folders (old implementations kept only under each model's ``sandbox/deprecated/`` for reference). ``gpuMEAxCaliberSMT`` and ``gpuNEXIrice`` remain experimental and live under their model's ``sandbox/`` rather than being part of this release's supported model set.
 * All demo/example scripts across every model were updated and re-validated against the new interface.
 * **Breaking:** ``gpuSANDI`` and ``gpumcmicro``'s ``estimate()`` now take arguments in the same ``(data, mask, extraData, fitting, pars0)`` order as every other model class. Both previously took ``(data, mask, fitting, extraData, pars0)`` - ``fitting`` before ``extraData`` - which was the odd one out and easy to get wrong when adapting a script from another model's page. Update any existing calls to these two models' ``estimate()`` accordingly.
@@ -94,7 +96,7 @@ Automatic GPU memory management
 * Manual override of partitioning via ``fitting.segmentOverlap`` (halo size) and ``fitting.NSegmentUser`` (force a minimum partition count).
 
 askAdam solver improvements
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
 * ``askadam.m`` was substantially reorganised and extended (see :ref:`askadam-convergence`):
 
   * Five independent stopping criteria instead of a single loss threshold: loss threshold, loss convergence (selectable ``fitting.convergenceModel``: ``'linear'`` slope or ``'ema'``), step-norm convergence, gradient-norm convergence, and max iterations, each with its own patience window.
@@ -102,12 +104,12 @@ askAdam solver improvements
 * New default parameter-space transform, ``fitting.parameterTransform = 'sigmoid'`` (unconstrained logit/sigmoid reparameterisation), replacing the previous hard-clamped linear rescaling as the default. This fixes a boundary-sticking failure mode where Adam's adaptive step size could numerically freeze a parameter near its bound even when the true optimum was well inside the feasible region. The old behaviour is still available via ``fitting.parameterTransform = 'linear'``. See :ref:`askadam-parameter-transform`.
 
 MCMC solver improvements
-^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^
 * ``mcmc.m`` substantially reworked alongside the memory-manager and unified-solver changes above.
 * New fixed-anchor-walkers option for the affine-invariant ensemble sampler.
 
 Toolbox / convenience
-^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^
 * New ``addpath_gacelle.m`` - adds the whole toolbox to the MATLAB path in one call, automatically excluding ``docs/``, ``sandbox/``, ``deprecated/`` and ``mpl_training/`` folders.
 * New ``utils.GACELLE_version`` helper reporting the installed toolbox version.
 * New ``utils.check_dwi_invivo_demo_data`` / ``utils.check_gre_invivo_demo_data`` helpers used by the in-vivo demo scripts to check for (and prompt download of) the required example data.

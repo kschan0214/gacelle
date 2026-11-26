@@ -377,6 +377,24 @@ classdef utils < handle
             vector = reshape(vector, 1, []); 
         end
 
+        function E = rician_mean_smooth(nu, sigma)
+        % E[|nu + sigma (n1 + i n2)|] = sigma sqrt(pi/2) L_{1/2}(-nu^2/(2 sigma^2)), elementwise, with only elementwise
+        % operations so that dlarray (askadam) can differentiate it; exponentially scaled Bessel functions I0, I1 by the
+        % polynomial approximations of Abramowitz & Stegun 9.8.1-9.8.4 (relative error ~1e-7). nu and sigma broadcast.
+            sigma = max(sigma, 1e-8);
+            t     = nu.^2 ./ (4 * sigma.^2);
+            lo    = t <= 3.75;
+            tl    = min(t, 3.75); y = (tl / 3.75).^2;                                % small argument (scaled by exp(-t))
+            i0l   = (1 + y.*(3.5156229 + y.*(3.0899424 + y.*(1.2067492 + y.*(0.2659732 + y.*(0.0360768 + y.*0.0045813)))))) .* exp(-tl);
+            i1l   = tl .* (0.5 + y.*(0.87890594 + y.*(0.51498869 + y.*(0.15084934 + y.*(0.02658733 + y.*(0.00301532 + y.*0.00032411)))))) .* exp(-tl);
+            th    = max(t, 3.75); z = 3.75 ./ th;                                     % large argument
+            i0h   = (0.39894228 + z.*(0.01328592 + z.*(0.00225319 + z.*(-0.00157565 + z.*(0.00916281 + z.*(-0.02057706 + z.*(0.02635537 + z.*(-0.01647633 + z.*0.00392377)))))))) ./ sqrt(th);
+            i1h   = (0.39894228 + z.*(-0.03988024 + z.*(-0.00362018 + z.*(0.00163801 + z.*(-0.01031555 + z.*(0.02282967 + z.*(-0.02895312 + z.*(0.01787654 + z.*-0.00420059)))))))) ./ sqrt(th);
+            i0e   = lo .* i0l + (1 - lo) .* i0h;
+            i1e   = lo .* i1l + (1 - lo) .* i1h;
+            E     = sqrt(pi/2) * sigma .* ((1 + 2*t) .* i0e + 2*t .* i1e);
+        end
+
         function [data, mask] = set_nan_inf_zero(data)
             mask = or(isnan(data), isinf(data));
             data(mask)  = 0;

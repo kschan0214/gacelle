@@ -16,6 +16,41 @@ classdef SmokeFit_NEXITest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function testRicianMeanReducesBias(testCase)
+            % spherical means of Rician magnitudes at b = 0 SNR 10: the 'ricianmean' noise model removes most of the
+            % noise-floor bias of fa and De; tex = (1 - fa) / ra is returned
+            gacelletest.assumeGPU(testCase);
+            b = [2.3, 3.5, 4.8, 6.5, 2.3, 3.5, 4.8, 6.5, 11.0]; D = [13 13 13 13 21 21 21 21 21];
+            rng(4); gpurng(4); N = 200;
+            p = struct('fa', single(0.2 + 0.5*rand(1,N)), 'Da', single(2 + rand(1,N)), 'De', single(0.6 + 0.8*rand(1,N)));
+            p.ra = single((1 - double(p.fa)) ./ (5 + 40*rand(1,N)));
+            s = double(gather(gpuNEXI(b, D).FWD(p, 0))); sg = 0.1; y = zeros(size(s));
+            for k = 1:30; y = y + abs(s + sg*(randn(size(s)) + 1i*randn(size(s)))); end; y = permute(single(y/30), [3 2 4 1]);
+            f0 = struct('solver', 'askadam', 'iteration', 3000);
+            o0 = gpuNEXI(b, D).estimate(y, true(N,1), [], f0);
+            f1 = f0; f1.noiseModel = 'ricianmean';
+            rng(5); gpurng(5); o1 = gpuNEXI(b, D).estimate(y, true(N,1), struct('noiseSigma', sg), f1);
+            bias = @(o, q) abs(median(double(o.final.(q)(:)).' - double(p.(q))));
+            testCase.verifyLessThan(bias(o1, 'fa'), 0.5 * bias(o0, 'fa'), 'fa bias');
+            testCase.verifyLessThan(bias(o1, 'De'), 0.5 * bias(o0, 'De'), 'De bias');
+            testCase.verifyEqual(double(o1.final.tex(:)), double((1 - o1.final.fa(:)) ./ o1.final.ra(:)), 'RelTol', 1e-5);
+            % a noise map [x,y,z] with the same value gives the same fit as the scalar
+            rng(5); gpurng(5);
+            o2 = gpuNEXI(b, D).estimate(y, true(N,1), struct('noiseSigma', sg*ones(N,1)), f1);
+            testCase.verifyEqual(double(o2.final.fa(:)), double(o1.final.fa(:)), 'AbsTol', 1e-3, 'noise map vs scalar');
+        end
+
+        function testRicianMeanGuards(testCase)
+            b = [2.3, 3.5, 4.8]; D = [13 13 13];
+            testCase.verifyError(@() gpuNEXI.check_set_default(struct('noiseModel', 'ricianmean', 'lmax', 2)), 'gpuNEXI:noiseModel');
+            testCase.verifyError(@() gpuNEXI.check_set_default(struct('noiseModel', 'foo')), 'gpuNEXI:noiseModel');
+            testCase.verifyError(@() gpuNEXI.check_set_default(struct('noiseModel', 'ricianmean', 'solver', 'mcmc', ...
+                'mcmcClass', 'mcmc_bayes', 'likelihood', 'gaussian_ricianmean')), 'gpuNEXI:noiseModel');
+            gacelletest.assumeGPU(testCase);
+            y = 0.5 * ones(4, 1, 1, 3, 'single');
+            testCase.verifyError(@() gpuNEXI(b, D).estimate(y, true(4,1), [], struct('noiseModel', 'ricianmean', 'iteration', 5)), 'gpuNEXI:noiseModel');
+        end
+
         function testAskadamFitRunsAndIsFinite(testCase)
             gacelletest.assumeGPU(testCase);
 

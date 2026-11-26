@@ -192,6 +192,19 @@ classdef gpuNEXI < handle
             % compute rotationally invariant signal if needed
             % [data,mask] = this.prepare_dwi_data(data,mask,extradata,fitting.lmax);
             [data, mask, extradata, normMap] = this.prepare_dwi_data(data,mask,extradata,fitting.lmax,fitting);
+            % Rician-mean noise model: noise SD in the units of the normalised data (sliced per segment with extradata)
+            if strcmpi(fitting.noiseModel, 'ricianmean')
+                if isempty(voxelMaps.noiseSigma)
+                    error('gpuNEXI:noiseModel', 'fitting.noiseModel = ''ricianmean'' needs the noise SD in extradata.noiseSigma (scalar or [x,y,z] map, data units).');
+                end
+                if strcmpi(fitting.dataType, 'surface')
+                    error('gpuNEXI:noiseModel', 'fitting.noiseModel = ''ricianmean'' supports volumetric data only.');
+                end
+                if isempty(extradata); extradata = struct(); end
+                extradata.ricianSigmaNorm = utils.set_nan_inf_zero(double(voxelMaps.noiseSigma) ./ double(normMap));
+                if ~isscalar(extradata.ricianSigmaNorm); extradata.ricianSigmaNorm = extradata.ricianSigmaNorm .* mask; end
+                voxelMaps.noiseSigma = [];      % used by the forward model, not by an mcmc_bayes likelihood
+            end
 
             % if no pars input at all (not even empty) then use prior
             if nargin < 6; pars0 = []; end
@@ -373,8 +386,20 @@ classdef gpuNEXI < handle
             %%%%%%%%%%%%%%%%%%%% 2. Setting up all necessary data, run askadam and get all output %%%%%%%%%%%%%%%%%%%%
             % 2.1 setup fitting weights
             w = this.compute_optimisation_weights(mask,fitting.lossFunction,fitting.lmax); % This is a customised funtion
+            % Rician-mean noise model: per-voxel noise SD [1, Nvoxel] (or scalar) for the forward model; [] = none
+            sig = [];
+            if strcmpi(fitting.noiseModel, 'ricianmean')
+                if isstruct(extradata) && isfield(extradata, 'ricianSigmaNorm')
+                    sig = extradata.ricianSigmaNorm;
+                    if ~isscalar(sig); sig = utils.reshape_ND2GD(sig, mask); end
+                else
+                    sig = 0.05;     % memory probe of utils.find_optimal_segment_3D (no extradata): same cost
+                end
+                sig = gpuArray(single(sig));
+            end
 
             % 2.2 estimate prior if needed
+            if ~isempty(sig); fitting.ricianStartSigma = double(gather(median(sig(:)))); end   % Rician floor in the start dictionary
             if isempty(pars0);  pars0 = this.determine_x0(dwi,mask,fitting); end
 
             % You may add more dispay messages here
@@ -417,7 +442,7 @@ classdef gpuNEXI < handle
                         end
 
                         userFcn      = {@this.FWD};
-                        userInput    = {{fitting.lmax, fitting.solver}};
+                        userInput    = {{fitting.lmax, fitting.solver, sig}};
                         userFcn{2}   = @this.prior_distribution_normal;
                         userInput{2} = {mask, fitting.lambda, fitting.regmap, extradata.mu, extradata.sigma};
                         out = askadam().optimisation( dwi, mask, w, pars0, fitting, userFcn, userInput);
@@ -426,7 +451,7 @@ classdef gpuNEXI < handle
                         % see askadam.model_gradient. Volumetric path below is left
                         % on the legacy single-function call form, unchanged.
                         userFcn   = {@this.FWD};
-                        userInput = {{fitting.lmax, fitting.solver}};
+                        userInput = {{fitting.lmax, fitting.solver, sig}};
                         if fitting.lambda{1} > 0
                             if isempty(extradata) || ~isfield(extradata,'neighbours') || ~isfield(extradata,'dr')
                                 error('GACELLE:missingSurfaceGeometry', ...
@@ -440,13 +465,14 @@ classdef gpuNEXI < handle
                         end
                         out = askadam().optimisation( dwi, mask, w, pars0, fitting, userFcn, userInput);
                     else
-                        out = askadam().optimisation( dwi, mask, w, pars0, fitting, @this.FWD, fitting.lmax, fitting.solver);
+                        out = askadam().optimisation( dwi, mask, w, pars0, fitting, @this.FWD, fitting.lmax, fitting.solver, sig);
                     end
                 case 'mcmc'
                     fitting.xStepSize = this.step;
                     
-                    out         = feval(fitting.mcmcClass).optimisation(dwi, mask, w, pars0, fitting, @this.FWD, fitting.lmax, fitting.solver);
+                    out         = feval(fitting.mcmcClass).optimisation(dwi, mask, w, pars0, fitting, @this.FWD, fitting.lmax, fitting.solver, sig);
             end
+            out = gpuNEXI.add_exchange_time(out, mask, fitting);
 
             %%%%%%%%%%%%%%%%%%%% End 2 %%%%%%%%%%%%%%%%%%%%
 
@@ -658,7 +684,8 @@ classdef gpuNEXI < handle
                 switch lower(fitting.start)
                     case 'likelihood'
                         % using maximum likelihood method to estimate starting points
-                        x0 = this.estimate_prior(y,mask,[],fitting.lmax);
+                        sigStart = []; if isfield(fitting, 'ricianStartSigma'); sigStart = fitting.ricianStartSigma; end
+                        x0 = this.estimate_prior(y,mask,[],fitting.lmax,sigStart);
     
                     case 'default'
                         % use fixed points
@@ -683,7 +710,8 @@ classdef gpuNEXI < handle
         end
 
         % using maximum likelihood method to estimate starting points
-        function pars0 = estimate_prior(this,dwi,mask, Nsample,lmax)
+        function pars0 = estimate_prior(this,dwi,mask, Nsample,lmax,sigmaStart)
+        % sigmaStart: (optional) noise SD (normalised units): the dictionary signals get the Rician mean (noiseModel 'ricianmean')
         % Estimation starting points for NEXI using likehood method
 
             rng(this.seed,'twister'); % for reproducible dictionary
@@ -697,6 +725,7 @@ classdef gpuNEXI < handle
             end
             % create training data
             [x_train, S_train] = this.traindata(Nsample,lmax);
+            if nargin > 5 && ~isempty(sigmaStart); S_train = utils.rician_mean_smooth(S_train, sigmaStart); end
 
             % reshape input data,  put DWI dimension to 1st dim
             dims    = size(dwi);
@@ -910,11 +939,14 @@ classdef gpuNEXI < handle
         %% NEXI signal related functions
 
         % Forward model to generate NEXI signal
-        function [s] = FWD(this, pars, lmax, solver)
+        function [s] = FWD(this, pars, lmax, solver, sigma)
+        % sigma : (optional) noise SD in normalised-signal units, [1,Nvoxel] or scalar: return the Rician mean of the
+        %         spherical-mean signal (fitting.noiseModel = 'ricianmean'); [] or absent = the noiseless signal
 
             if nargin < 4 || isempty(solver)
                 solver = [];
             end
+            if nargin < 5; sigma = []; end
         
             fa   = max(pars.fa, this.epsilon); % avoid division by zeros when computing re
             Da   = pars.Da;
@@ -937,6 +969,9 @@ classdef gpuNEXI < handle
 
             % make sure s cannot be greater than 1
             s = min(s,1);   % s = [Nb, Nvoxel]
+
+            % Rician noise floor: mean of the magnitude of a Rician variable with noise SD sigma
+            if ~isempty(sigma); s = utils.rician_mean_smooth(s, sigma); end
                 
         end
 
@@ -1145,6 +1180,41 @@ classdef gpuNEXI < handle
 
         %% Utilities
         % check and set default fitting algorithm parameters
+        function out = add_exchange_time(out, mask, fitting)
+        % derived output: exchange time tex = (1 - fa) / ra [ms] (Jelescu et al. 2022). askadam: from each point estimate
+        % (final, min); mcmc: from the posterior samples (for each requested metric, so that e.g. the posterior mean of tex
+        % is not a ratio of means), or from the point estimates if the samples are not kept
+            tex = @(fa, ra) (1 - fa) ./ max(ra, eps('single'));
+            for src = {'final', 'min'}
+                if isfield(out, src{1}) && isstruct(out.(src{1})) && all(isfield(out.(src{1}), {'fa','ra'}))
+                    out.(src{1}).tex = tex(out.(src{1}).fa, out.(src{1}).ra) .* (out.(src{1}).ra > 0);
+                end
+            end
+            if ~strcmpi(fitting.solver, 'mcmc'); return; end
+            metric = cellstr(fitting.metric);
+            if isfield(out, 'posterior') && all(isfield(out.posterior, {'fa','ra'}))
+                T  = tex(double(out.posterior.fa), double(out.posterior.ra));        % [Nv, Ns, Nrep]
+                T  = reshape(T, size(T, 1), []); Ts = sort(T, 2); n = size(Ts, 2);
+                q  = @(pp) Ts(:, max(1, min(n, round(pp * n))));                      % quantile without the Statistics toolbox
+                for km = 1:numel(metric)
+                    switch lower(metric{km})
+                        case 'mean';   v = mean(T, 2);
+                        case 'median'; v = q(0.5);
+                        case 'std';    v = std(T, 0, 2);
+                        case 'iqr';    v = q(0.75) - q(0.25);
+                        otherwise;     continue
+                    end
+                    if isfield(out, metric{km}); out.(metric{km}).tex = single(utils.reshape_GD2ND(v.', mask)); end
+                end
+            else
+                for km = 1:numel(metric)
+                    if isfield(out, metric{km}) && all(isfield(out.(metric{km}), {'fa','ra'})) && any(strcmpi(metric{km}, {'mean','median'}))
+                        out.(metric{km}).tex = tex(out.(metric{km}).fa, out.(metric{km}).ra);
+                    end
+                end
+            end
+        end
+
         function fitting2 = check_set_default(fitting)
 
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
@@ -1190,6 +1260,24 @@ classdef gpuNEXI < handle
             % get customised fitting setting check
             if ~isfield(fitting,'lmax');                fitting2.lmax               = 0;                end
             if ~isfield(fitting,'start');               fitting2.start              = 'likelihood';     end
+
+            % noise model of the forward signal: 'none' (default) | 'ricianmean' (the Rician mean of the spherical mean,
+            % sigma from extradata.noiseSigma; askadam and mcmc, l = 0 only)
+            if ~isfield(fitting,'noiseModel');          fitting2.noiseModel         = 'none';           end
+            if ~ismember(lower(fitting2.noiseModel), {'none','ricianmean'})
+                error('gpuNEXI:noiseModel', "fitting.noiseModel must be 'none' or 'ricianmean', got '%s'.", fitting2.noiseModel);
+            end
+            if strcmpi(fitting2.noiseModel, 'ricianmean')
+                if fitting2.lmax ~= 0
+                    error('gpuNEXI:noiseModel', ['fitting.noiseModel = ''ricianmean'' applies to the spherical mean (l = 0) only; ' ...
+                        'the l = 2 invariant has a different noise floor. Use fitting.lmax = 0.']);
+                end
+                if strcmpi(fitting2.solver, 'mcmc') && isfield(fitting2, 'mcmcClass') && strcmpi(fitting2.mcmcClass, 'mcmc_bayes') ...
+                        && isfield(fitting, 'likelihood') && any(strcmpi(fitting.likelihood, {'rician','gaussian_ricianmean'}))
+                    error('gpuNEXI:noiseModel', ['fitting.noiseModel = ''ricianmean'' and the mcmc_bayes likelihood ''%s'' would both ' ...
+                        'model the noise floor; use one of them.'], fitting.likelihood);
+                end
+            end
 
             % =====================================================================
             % Data geometry: 'volumetric' (default) | 'surface'
