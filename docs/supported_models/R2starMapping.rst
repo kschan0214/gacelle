@@ -106,7 +106,7 @@ In vivo example
 ^^^^^^^^^^^^^^^
 
 Three slices of the public GRE demo data (first flip angle), fitted with askadam (default settings), askadam with echo
-weighting and MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations). Script:
+weighting and MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations). Script:
 ``tests/validation/model_figures/model_figure.m`` (``model_figure('R2star', outDir)``).
 
 .. image:: ../_images/models/R2star_figure.png

@@ -117,7 +117,7 @@ All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the cl
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('mcmicro', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('mcmicro', outDir)``).
 
 .. image:: ../_images/models/mcmicro_figure.png
    :width: 100%

@@ -197,7 +197,7 @@ Reference: `Hoy, A.R., Koay, C.G., Kecskemeti, S.R., Alexander, A.L., 2014. Opti
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('DTI', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('DTI', outDir)``).
 
 .. image:: ../_images/models/DTI_figure.png
    :width: 100%

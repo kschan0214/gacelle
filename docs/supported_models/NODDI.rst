@@ -213,7 +213,7 @@ Against the UCL NODDI toolbox (v1.0, model ``WatsonSHStickTortIsoV_B0``, default
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NODDI', outDir)``).
+A few slices of the public demo data fitted with the default settings (askadam; full signal and rotational invariants), with the UCL NODDI toolbox (CPU) for comparison, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NODDI', outDir)``).
 
 .. image:: ../_images/models/NODDI_figure.png
    :width: 100%

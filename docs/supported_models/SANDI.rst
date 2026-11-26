@@ -146,11 +146,15 @@ Besides ``Rs``, ``fs`` and ``f``, the output has the derived maps ``fneurite``, 
     fitting = struct('solver', 'askadam', 'model', 'clinical');
     out = obj.estimate(dwi, mask, extraData, fitting);
 
-References: `Lee, H., et al., 2026. Clinical SANDI. Magn Reson Med. <https://doi.org/10.1002/mrm.70563>`_; `Lee, H.-H., et al., 2026. Magn Reson Med. <https://doi.org/10.1002/mrm.70490>`_ (extracellular diffusivity relation). Reference implementation: https://github.com/hansollee9/clinical.
+References:
+
+* `Lee, H., Chan, K.-S., Ma, Y., Sung, D., Han, S., Lee, D., Krijnen, E.A., Eskandarian, L., Bhatt, A., Gerold, J., Cho, H., Huang, S.Y., Lee, H.-H., 2026. Clinical Soma and Neurite Density Imaging (SANDI): Translational Microstructure Mapping on Clinical 3T MRI Scanners. Magnetic Resonance in Medicine 96, 2780-2794. <https://doi.org/10.1002/mrm.70563>`_
+* `Lee, H.-H., Abdollahzadeh, A., Lee, H., Coronado-Leija, R., Fieremans, E., Huang, S.Y., Novikov, D.S., 2026. Dependence of the Extra-Cellular Diffusion Coefficient on the Fractions of Neurites and Cell Bodies in Gray Matter. Magnetic Resonance in Medicine 96, 2426-2439. <https://doi.org/10.1002/mrm.70490>`_ (extracellular diffusivity relation)
+* Reference implementation (random-forest fit): https://github.com/hansollee9/clinical
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('SANDI', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('SANDI', outDir)``).
 
 .. image:: ../_images/models/SANDI_figure.png
    :width: 100%

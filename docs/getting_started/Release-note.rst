@@ -22,6 +22,7 @@ Bayesian priors for MCMC (experimental)
 
 askAdam solver
 ^^^^^^^^^^^^^^
+* **Bug fix:** spatial TV (``fitting.lambda`` > 0) failed for the classes whose default ``regmap`` is a single name (``gpuGREMWI``, ``gpuMCRMWI``: ``'MWF'``; ``gpuAxCaliberSMT``: ``'a'``; ``gpuNEXI``: ``'fa'``; ``gpuMEAxCaliberSMT``: ``'r'``) unless ``regmap`` was given as a cell; a single name is now accepted.
 * **Behaviour change:** every model class sets its own ``fitting.initialLearnRate`` and ``fitting.decayRate`` for askAdam, chosen in a per-model study (fastest setting within 3% of each model's best error, robust to the start); e.g. NODDI 0.03 / 0 (2.6x faster), DKI 0.01 / 2e-3 (2.2x faster), NEXI 1e-3 / 2e-3 (9% lower error); GREMWI keeps 1e-3 / 0. The generic askAdam default is unchanged (1e-3 / 0); set these two fields to reproduce earlier results. See :ref:`askadam-learning-rate`.
 * New opt-in ``fitting.parameterTransform = 'sine'``: :math:`\theta = \text{lb} + (\text{ub}-\text{lb})(\sin z + 1)/2` (MINUIT-style), smooth like ``'sigmoid'`` but approaching a bound much faster; the default ``'sigmoid'`` is unchanged (bitwise-identical output). :ref:`askadam-parameter-transform` now compares the three transforms (strengths, weaknesses, a benchmark).
 * ``gpuMEAxCaliberSMT`` (experimental) defaults to ``fitting.parameterTransform = 'sine'`` with askAdam (lowest error in the per-model benchmark, :ref:`askadam-parameter-transform`); set ``'sigmoid'`` for earlier results.

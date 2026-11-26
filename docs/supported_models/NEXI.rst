@@ -7,7 +7,10 @@ NEXI (Neurite EXchange Imaging) estimates neurite volume fraction, intra- and ex
 
 Reference: `Chan, K.-S., Ma, Y., Lee, H., Marques, J.P., Olesen, J.L., Coelho, S., Novikov, D.S., Jespersen, S.N., Huang, S.Y., Lee, H.-H., 2025. In vivo human neurite exchange time imaging at 500 mT/m diffusion gradients. Imaging Neuroscience 3, imag_a_00544. <https://doi.org/10.1162/imag_a_00544>`_
 
-The underlying NEXI model was originally proposed by Jelescu, I.O., de Skowronski, A., Geffroy, F., Palombo, M., Novikov, D.S., 2022. Neurite Exchange Imaging (NEXI): A minimal model of diffusion in gray matter with inter-compartment water exchange. NeuroImage 256, 119277.
+The model of two exchanging compartments (anisotropic Kärger model) for grey matter was proposed independently by:
+
+* `Jelescu, I.O., de Skowronski, A., Geffroy, F., Palombo, M., Novikov, D.S., 2022. Neurite Exchange Imaging (NEXI): A minimal model of diffusion in gray matter with inter-compartment water exchange. NeuroImage 256, 119277. <https://doi.org/10.1016/j.neuroimage.2022.119277>`_
+* `Olesen, J.L., Østergaard, L., Shemesh, N., Jespersen, S.N., 2022. Diffusion time dependence, power-law scaling, and exchange in gray matter. NeuroImage 251, 118976. <https://doi.org/10.1016/j.neuroimage.2022.118976>`_ (SMEX, the Standard Model with exchange)
 
 At a glance
 ^^^^^^^^^^^
@@ -132,7 +135,7 @@ All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the cl
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NEXI', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NEXI', outDir)``).
 
 .. image:: ../_images/models/NEXI_figure.png
    :width: 100%

@@ -29,7 +29,7 @@ At a glance
    * - askadam defaults
      - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
    * - Demos
-     - —
+     - ``qsm/demo_gpumcTFI_invivo.m`` (public data zenodo 22666992)
 
 Usage
 ^^^^^
@@ -124,6 +124,21 @@ Options
 
 ``estimate()`` does **not** run GACELLE's automatic GPU memory manager: like :ref:`supportedmodels-PDF`, the dipole convolution and the TV term are both global operations, so the volume cannot be segmented along any spatial axis without changing the operator. Large volumes are handled only by zero-padding (``this.gapMinMM``), not by spatial segmentation.
 
+In vivo example
+^^^^^^^^^^^^^^^
+
+Sixteen slices of the public GRE demo data (complex, one flip angle) with the SEPIA total field, without TV and with
+``lambdaTV = 0.01``. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('mcTFI', outDir)``).
+
+.. image:: ../_images/models/mcTFI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/mcTFI.rst
+
 Examples
 ^^^^^^^^
-See example here.
+
+In vivo data (public demo data zenodo 22666992):
+
+.. literalinclude:: ../../qsm/demo_gpumcTFI_invivo.m
+    :language: matlab

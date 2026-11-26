@@ -8,7 +8,7 @@ function dki_options_figure(outDir, smoke)
 % Data: ds006181 sub-01 (OpenNeuro; downloaded to ~/Downloads/ds006181 by check_dwi_invivo_demo_data if absent),
 % Delta 13 ms, b <= 2.5 ms/um2. askadam with the class defaults ('L2' loss unless stated): no constraint / constraint
 % (lambda 1) / + joint TV of the kurtosis tensor (normalised lambda 0.3, 1) / + element-wise TV (0.1, 0.35) /
-% constraint with the 'L1' loss. Writes dki_options.mat (index maps, times), dki_options.txt (black voxels, white-matter
+% constraint with the 'L1' loss; optional MRtrix dwi2tensor -dkt -constrain column (GACELLE_MRTRIX_BIN). Writes dki_options.mat (index maps, times), dki_options.txt (black voxels, white-matter
 % medians) and dki_options.png to outDir.
 %
 % Kwok-Shing Chan, kchan2@mgh.harvard.edu. Date created: 25 November 2026
@@ -42,6 +42,26 @@ for k = 1:size(cfg, 1)
     D = o.final.derived; R(end+1) = struct('name', cfg{k,1}, 'D', structfun(@(x) double(gather(x)), rmfield(D, intersect(fieldnames(D), {'L','V1','V2','V3','nonPSD'})), 'UniformOutput', false), 'tt', tt, 'scale', sc); %#ok<AGROW>
     fprintf('%-20s %.1f min (TV scale %s)\n', cfg{k,1}, tt/60, mat2str(sc, 3));
 end
+% optional: MRtrix dwi2tensor -dkt -constrain (log-linear fit with the same constraints), if environment variable
+% GACELLE_MRTRIX_BIN points to an MRtrix bin folder whose dwi2tensor has -constrain (MRtrix >= 3.0.4)
+mb = getenv('GACELLE_MRTRIX_BIN');
+if ~isempty(mb)
+    t = tempname; mkdir(t); i2 = info; i2.ImageSize = size(dwi); i2.Datatype = 'single'; i2.BitsPerPixel = 32;
+    niftiwrite(single(dwi), fullfile(t, 'dwi'), i2, 'Compressed', true);
+    im = info; im.ImageSize = size(mask); im.PixelDimensions = info.PixelDimensions(1:3); im.Datatype = 'uint8'; im.BitsPerPixel = 8;
+    niftiwrite(uint8(mask), fullfile(t, 'mask'), im, 'Compressed', true);
+    writematrix(bval(:).' * 1e3, fullfile(t, 'dwi.bval'), 'Delimiter', ' ', 'FileType', 'text'); writematrix(bvec, fullfile(t, 'dwi.bvec'), 'Delimiter', ' ', 'FileType', 'text');
+    c = sprintf('cd %s && %s/dwi2tensor -quiet -force -fslgrad dwi.bvec dwi.bval -mask mask.nii.gz -dkt dkt.mif -constrain dwi.nii.gz dt.mif && %s/tensor2metric -quiet -force dt.mif -dkt dkt.mif -mk mk.nii -ak ak.nii -rk rk.nii -fa fa.nii -adc md.nii', t, mb, mb);
+    t0 = tic; [st, msg] = system(c); tt = toc(t0);
+    if st == 0
+        rd = @(n) double(niftiread(fullfile(t, [n '.nii'])));
+        Dm = struct('MK', rd('mk'), 'AK', rd('ak'), 'RK', rd('rk'), 'FA', rd('fa'), 'MD', rd('md') * 1e3);
+        R(end+1) = struct('name', 'MRtrix -constrain (CPU)', 'D', Dm, 'tt', tt, 'scale', NaN);
+        fprintf('%-20s %.1f min\n', 'MRtrix -constrain', tt/60);
+    else
+        warning('dki_options_figure:mrtrix', 'MRtrix failed (status %d): %s; column skipped.', st, msg);
+    end
+end
 save(fullfile(O, 'dki_options.mat'), 'R', 'mask', 'zr', '-v7.3');
 fa = R(2).D.FA; hi = mask & fa > 0.6; wm = mask & fa > 0.3;
 fid = fopen(fullfile(O, 'dki_options.txt'), 'w'); pr = @(varargin) cellfun(@(id) fprintf(id, varargin{:}), {1, fid}, 'UniformOutput', false);
@@ -66,7 +86,7 @@ for r = 1:5
             im = rot90((R(k).D.RK(:,:,z) - R(2).D.RK(:,:,z)) .* mask(:,:,z)); imagesc(im(zr_, zc_), [-0.5 0.5]); colormap(ax, redblue_(256)); lab = 'RK - RK_{constraint}';
         end
         axis image off;
-        if r == 1; title({R(k).name, sprintf('%.1f min', R(k).tt/60)}, 'FontSize', 11); end
+        if r == 1; title({R(k).name, fmt_time(R(k).tt)}, 'FontSize', 11); end
         if k == 1; text(-0.04, 0.5, lab, 'Units', 'normalized', 'Rotation', 90, 'FontSize', 12, 'FontWeight', 'bold', 'HorizontalAlignment', 'center'); end
         if k == nc; cb = colorbar(ax); cb.FontSize = 10; end
         if r == 3; hold(ax, 'on'); rectangle(ax, 'Position', [zc_(1)-cc(1)+0.5, zr_(1)-rr(1)+0.5, numel(zc_), numel(zr_)], 'EdgeColor', [1 0.6 0], 'LineWidth', 1); end
@@ -77,4 +97,9 @@ diary off
 end
 function c = redblue_(n)
 t = linspace(-1, 1, n).'; c = [min(1, 1+t), 1-abs(t), min(1, 1-t)];
+end
+
+function s = fmt_time(t)
+% fit time for the panel titles: seconds below one minute
+if t < 60; s = sprintf('%.0f s', t); else; s = sprintf('%.1f min', t/60); end
 end

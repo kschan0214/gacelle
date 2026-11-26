@@ -5,6 +5,15 @@ gpuJointR1R2starMapping
 
 JointR1R2star jointly estimates R1 (=1/T1) and R2* from a single-compartment relaxometry model combining variable flip angle (VFA) spoiled gradient echo data with multi-echo GRE data. R1 is obtained from the DESPOT1 steady-state VFA signal model; R2* is obtained from the mono-exponential decay across echo times of the same acquisition, fitted jointly with R1 and the proton-density-weighted signal M0 in a single optimisation.
 
+Signal model (spoiled gradient echo at flip angle :math:`\alpha` and echo time :math:`TE`):
+
+.. math::
+
+    S(\alpha, TE) = M_0 \, \sin\alpha \, \frac{1 - E_1}{1 - E_1 \cos\alpha} \, e^{-R_2^* TE},
+    \qquad E_1 = e^{-R_1 \, TR}, \qquad \alpha = b_1 \, \alpha_{nominal}
+
+with the transmit field :math:`b_1` from ``extraData.b1`` (or the actual flip angle from ``extraData.trueFlipAngle``).
+
 Reference: `Deoni, S.C.L., Rutt, B.K., Peters, T.M., 2003. Rapid combined T1 and T2 mapping using gradient recalled acquisition in the steady state. Magnetic Resonance in Medicine 49, 515-526. <https://doi.org/10.1002/mrm.10407>`_ (VFA/DESPOT1 R1 model)
 
 At a glance
@@ -110,7 +119,7 @@ All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the cl
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('JointR1R2star', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('JointR1R2star', outDir)``).
 
 .. image:: ../_images/models/JointR1R2star_figure.png
    :width: 100%

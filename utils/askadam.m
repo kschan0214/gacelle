@@ -265,6 +265,8 @@ classdef askadam < handle
             %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
             
             %%%%%%%%%%%%%%%%%%%%%%%%%% 3. Optimisation %%%%%%%%%%%%%%%%%%%%%%%%%%
+            % a single regularisation map may be given as char/string (e.g. class defaults 'MWF')
+            if isfield(fitting, 'regmap') && (ischar(fitting.regmap) || isstring(fitting.regmap)); fitting.regmap = cellstr(fitting.regmap); end
             start = tic;
             if fitting.iteration > 0
                 

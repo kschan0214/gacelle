@@ -21,7 +21,7 @@ At a glance
    * - Fitted parameters
      - as GREMWI plus R1 of the intra-/extra-axonal water (``R1IEW``) and the exchange rate ``kIEWM``
    * - Solvers
-     - askadam (optional priors), mcmc (MH), mcmc_bayes
+     - askadam (recommended; optional priors), mcmc (MH), mcmc_bayes; MCMC does not converge on in vivo data (see In vivo example)
    * - askadam defaults
      - ``initialLearnRate`` 0.003, ``decayRate`` 0.0005, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
    * - Demos
@@ -359,7 +359,7 @@ Reference: `Wharton, S., Bowtell, R., 2012. Fiber orientation-dependent white ma
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('MCRMWI', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('MCRMWI', outDir)``).
 
 .. image:: ../_images/models/MCRMWI_figure.png
    :width: 100%

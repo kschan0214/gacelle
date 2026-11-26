@@ -1,22 +1,28 @@
-function model_figure(model, outDir, smoke)
+function model_figure(model, outDir, smoke, opts)
 %MODEL_FIGURE in vivo figure of a model page: askadam, MCMC and the model's main option on a few slices of the public
 % demo data; maps side by side with the fit times, medians and (MCMC) R-hat.
 %
-%   model_figure('NODDI', outDir)          3 slices; MCMC: adaptive Metropolis-Hastings, 2 chains of 1e4 iterations
+%   model_figure('NODDI', outDir)          3 slices; MCMC: adaptive Metropolis-Hastings, 2 chains of 4e4 iterations
 %   model_figure('NODDI', outDir, true)    smoke test: 1 slice, short runs
+%   model_figure('NEXI', outDir, false, opts)  convergence check: opts.mcmc overrides MCMC fields (e.g. repetition 4,
+%                                          overdisp 0.1 for dispersed starts), opts.nslice, opts.mcmcOnly, opts.tag (file suffix)
 %
-% Models: R2star, JointR1R2star, GREMWI, MCRMWI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro, PDF. Writes
+% Models: R2star, JointR1R2star, GREMWI, MCRMWI, PDF, mcTFI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro.
+% Optional comparison: NODDI with the UCL NODDI toolbox if environment variable GACELLE_UCL_NODDI points to it. Writes
 % <model>_figure.png, <model>_figure.mat (maps, times, R-hat) and <model>_figure.txt to outDir. The figures are short
 % demonstrations on a few slices (not converged reference results): MCMC settings are modest, see below.
 %
 % Kwok-Shing Chan, kchan2@mgh.harvard.edu. Date created: 26 November 2026
 if nargin < 3; smoke = false; end
+if nargin < 4; opts = struct(); end
 if ~exist(outDir, 'dir'); mkdir(outDir); end
 addpath(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))))); addpath_gacelle;
 ns = 3; if smoke; ns = 1; end
-MC = struct('solver', 'mcmc', 'algorithm', 'MH', 'iteration', 1e4, 'burnin', 0.5, 'thinning', 10, 'repetition', 2, ...
-            'adaptStepSize', true, 'adaptCovariance', true, 'metric', {{'mean', 'std'}});
+if isfield(opts, 'nslice'); ns = opts.nslice; end
+MC = struct('solver', 'mcmc', 'algorithm', 'MH', 'iteration', 4e4, 'burnin', 0.5, 'thinning', 20, 'repetition', 2, ...
+            'parameterTransform', 'sigmoid', 'adaptStepSize', true, 'adaptCovariance', true, 'metric', {{'mean', 'std'}});
 if smoke; MC.iteration = 400; end
+if isfield(opts, 'mcmc'); fn = fieldnames(opts.mcmc); for k = 1:numel(fn); MC.(fn{k}) = opts.mcmc.(fn{k}); end; end
 AS = @(varargin) struct('solver', 'askadam', varargin{:});
 seed = 892396;
 switch model
@@ -36,7 +42,7 @@ switch model
         X = load_gre_demo(ns, 3, true); P = mwi_params(X);
         E = struct('freqBKG', X.totalField / (gpuGREMWI.gyro * P.B0), 'pini', X.pini);
         fit = @(f) gpuGREMWI(X.te, P).estimate(X.img, X.mask, E, f);
-        runs = {'askadam', AS(); 'mcmc (mean)', MC};
+        runs = {'askadam', AS(); 'askadam + 3D TV on MWF (lambda 1e-3)', AS('lambda', 1e-3, 'TVmode', '3D', 'voxelSize', X.header.voxelSize); 'mcmc (mean)', MC};
         show = {'MWF', [0 0.2]; 'R2sMW', [0 300]; 'R2sIW', [0 30]};
     case 'MCRMWI'
         X = load_gre_demo(ns, 1:5, true); P = mwi_params(X); P.t1_mw = 234e-3;
@@ -50,6 +56,11 @@ switch model
         h = X.header; fit = @(f) gpuPDF(h.voxelSize, h.B0, h.B0_dir, h.delta_TE).estimate(X.totalField, X.mask, E, f);
         runs = {'askadam', AS()};
         show = {'backgroundField', [-60 60]; 'localField', [-15 15]};
+    case 'mcTFI'
+        X = load_gre_demo(max(ns, 16), 3, true); h = X.header;                  % thick slab for the dipole field
+        fit = @(f) gpumcTFI(h.voxelSize, h.B0, h.B0_dir, X.te).estimate(X.img, X.mask, struct('fint', X.totalField), f);
+        runs = {'askadam, no TV', AS(); 'askadam, lambdaTV 0.01', AS('lambdaTV', 0.01)};
+        show = {'chi', [-0.1 0.1]; 'R2star', [0 50]};
     % ------------------------------------------------------------------ diffusion
     case 'DTI'
         X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA) & (X.bval == 0 | (X.bval > 0.1 & X.bval <= 1));
@@ -60,8 +71,9 @@ switch model
         X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA) & (X.bval == 0 | X.bval >= 0.3);
         y = X.dwi(:, :, :, k); b = X.bval(k); g = X.bvec(:, k);
         noise = std(double(y(:, :, :, b == 0)), 0, 4) .* X.mask;
-        fit = @(f) gpuNODDI(b(:), g.').estimate(y, X.mask, struct('noiseSigma', noise), f);
+        fit = @(f) noddi_fit(f, b, g, y, X.mask, noise);
         runs = {'askadam, full signal', AS('lossFunction', 'L2'); 'askadam, rotational invariants', AS('lossFunction', 'L2', 'signalType', 'rotinv'); 'mcmc (mean)', MC};
+        if ~isempty(getenv('GACELLE_UCL_NODDI')); runs(end+1, :) = {'UCL NODDI toolbox (CPU, 24 workers)', struct('solver', 'ucl')}; end
         show = {'ficvf', [0 1]; 'ODI', [0 1]; 'fiso', [0 1]};
     case 'SANDI'
         X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA); [y, E] = dwi_sub(X, k);
@@ -87,6 +99,8 @@ switch model
     otherwise
         error('model_figure: unknown model %s', model);
 end
+if isfield(opts, 'mcmcOnly') && opts.mcmcOnly; runs = runs(cellfun(@(f) strcmp(f.solver, 'mcmc'), runs(:,2)), :); end
+tag = ''; if isfield(opts, 'tag'); tag = opts.tag; end; model = [model tag];   % file name suffix
 if smoke; for r = 1:size(runs, 1); if strcmp(runs{r,2}.solver, 'askadam'); runs{r,2}.iteration = 100; end; end; end
 diary(fullfile(outDir, [model '_figure.log']));
 R = struct('label', runs(:,1), 'maps', [], 'tt', 0, 'rhat', NaN);
@@ -103,7 +117,7 @@ end
 mask = X.mask; save(fullfile(outDir, [model '_figure.mat']), 'R', 'mask', 'show', '-v7.3');
 % table: medians in the mask
 fid = fopen(fullfile(outDir, [model '_figure.txt']), 'w'); pr = @(varargin) cellfun(@(id) fprintf(id, varargin{:}), {1, fid}, 'UniformOutput', false);
-pr('%s, %d slice(s), %d voxels. Median in the mask; time; MCMC: largest median R-hat over parameters (2 chains)\n', model, numel(X.z), nnz(mask));
+pr('%s, %d slice(s), %d voxels. Median in the mask; time; MCMC: largest median R-hat over parameters (%d chains, overdisp %g)\n', model, numel(X.z), nnz(mask), MC.repetition, getfield_or(MC, 'overdisp', 0));
 for r = 1:numel(R)
     pr('%-34s %7.1f s', R(r).label, R(r).tt);
     for p = 1:size(show, 1); v = R(r).maps.(show{p,1}); if isempty(v); pr('  %s -', show{p,1}); else; pr('  %s %.4g', show{p,1}, median(v(mask & isfinite(v)))); end; end
@@ -115,12 +129,32 @@ plot_model_figure(R, mask, show, fullfile(outDir, [model '_figure.png']));
 diary off
 end
 
+function v = getfield_or(S, f, d)
+if isfield(S, f); v = S.(f); else; v = d; end
+end
+
 function v = getmap(out, src, name)
 v = [];
 if ~isfield(out, src); return; end
 S = out.(src);
 if isfield(S, name); v = double(gather(S.(name))); elseif isfield(S, 'derived') && isfield(S.derived, name); v = double(gather(S.derived.(name))); end
 if ~isempty(v); v = v(:, :, :, 1); end
+end
+
+function out = noddi_fit(f, b, g, y, mask, noise)
+% gpuNODDI, or the UCL NODDI toolbox (Zhang et al. 2012; WatsonSHStickTortIsoV_B0, three-stage fitting, 24 CPU workers)
+if ~strcmp(f.solver, 'ucl'); out = gpuNODDI(b(:), g.').estimate(y, mask, struct('noiseSigma', noise), f); return; end
+U = getenv('GACELLE_UCL_NODDI'); addpath(genpath(U));
+mox = fullfile(fileparts(U), 'MOxUnit');                     % NODDI_erfi calls a MOxUnit helper (qMRLab layout)
+if exist(mox, 'dir'); addpath(genpath(mox)); end
+t = tempname; writematrix(b(:).' * 1e3, [t '.bval'], 'Delimiter', ' ', 'FileType', 'text'); writematrix(g, [t '.bvec'], 'Delimiter', ' ', 'FileType', 'text');
+protocol = FSL2Protocol([t '.bval'], [t '.bvec']); model = MakeModel('WatsonSHStickTortIsoV_B0');
+Y = reshape(double(y), [], size(y, 4)); iv = find(mask); Y = Y(iv, :).'; n = numel(iv); ML = zeros(n, 8);
+if isempty(gcp('nocreate')); parpool('local', 24); end
+pctRunOnAll(sprintf('addpath(genpath(''%s'')); if exist(''%s'', ''dir''); addpath(genpath(''%s'')); end', U, mox, mox));
+parfor k = 1:n; [~, ~, ml] = ThreeStageFittingVoxel(Y(:, k), protocol, model); ML(k, :) = ml; end
+put = @(v) reshape(accumarray(iv, v, [numel(mask) 1]), size(mask));
+out.final.ficvf = put(ML(:, 1)); out.final.fiso = put(ML(:, 4)); out.final.ODI = put(2/pi * atan(1 ./ (10 * ML(:, 3))));
 end
 
 function [y, E] = dwi_sub(X, k)

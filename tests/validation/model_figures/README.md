@@ -12,5 +12,5 @@ model_figure('NODDI', tempname, true);     % smoke test, 1 slice, a minute
 model_figure('NODDI', '/path/out');         % 3 slices, a few minutes (MCRMWI about 3 min of MCMC)
 ```
 
-Models: R2star, JointR1R2star, GREMWI, MCRMWI, PDF, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro. GPU needed; not
+Models: R2star, JointR1R2star, GREMWI, MCRMWI, PDF, mcTFI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro. GPU needed; not
 part of `run_tests`. These are short demonstrations, not converged reference results.

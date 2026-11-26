@@ -5,6 +5,23 @@ gpuGREMWI
 
 GRE-MWI fits a three-pool (myelin water, intracellular/axonal water, extracellular water) complex-valued signal model to multi-echo gradient-echo data to estimate myelin water fraction (MWF) and the other compartmental relaxation and frequency parameters. Optionally, fibre geometry derived from diffusion MRI (DIMWI: diffusion-informed myelin water imaging) constrains the frequency and R2* of the intra/extra-axonal compartments via a hollow-cylinder fibre model, improving conditioning of the otherwise ill-posed multi-exponential fit.
 
+Signal model (complex, per echo time :math:`TE`; frequencies in ppm, converted with :math:`\gamma B_0`):
+
+.. math::
+
+    S(TE) = e^{i(\phi_0 + \Delta\phi_0)} \, e^{-i 2\pi \gamma B_0 (f_{bkg} + \Delta f_{bkg}) TE}
+    \Big[ S_0 \, \text{MWF} \, e^{-(R^*_{2,MW} + i 2\pi\gamma B_0 f_{MW}) TE}
+    + S_0 (1-\text{MWF}) \, \text{IWF} \, e^{-(R^*_{2,IW} + i 2\pi\gamma B_0 f_{IW}) TE}
+    + S_0 (1-\text{MWF})(1-\text{IWF}) \, e^{-R^*_{2,EW} TE} \Big]
+
+* myelin water (MW), intra-axonal water (IW) and extra-axonal water (EW, the frequency reference); IWF is the
+  intra-axonal fraction of the non-myelin water;
+* :math:`f_{bkg}` and :math:`\phi_0` come from ``extraData.freqBKG`` and ``extraData.pini``; the residuals
+  :math:`\Delta f_{bkg}` (``dfreqBKG``) and :math:`\Delta\phi_0` (``dpini``) are fitted (complex data only);
+* with the DIMWI options the myelin and axonal frequencies, R2*EW and the extra-axonal dephasing follow from the hollow-
+  cylinder fibre model (g-ratio from the fractions, fibre orientation ``extraData.theta`` / ``extraData.fo``) instead of
+  being fitted; for magnitude data (``isComplex = false``) the magnitude of :math:`S` is fitted.
+
 Reference: `Chan, K.-S., Marques, J.P., 2020. Multi-compartment relaxometry and diffusion informed myelin water imaging - Promises and challenges of new gradient echo myelin water imaging methods. NeuroImage 221, 117159. <https://doi.org/10.1016/j.neuroimage.2020.117159>`_
 
 At a glance
@@ -17,7 +34,7 @@ At a glance
    * - Fitted parameters
      - S0, MWF, IWF, R2* and frequency shift of the myelin, intra- and extra-axonal water, background frequency, initial phase
    * - Solvers
-     - askadam, mcmc (MH, ensemble), mcmc_bayes
+     - askadam (recommended), mcmc (MH, ensemble), mcmc_bayes; MCMC does not converge on in vivo data (see In vivo example)
    * - askadam defaults
      - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
    * - Demos
@@ -145,7 +162,7 @@ All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the cl
 
 In vivo example
 ^^^^^^^^^^^^^^^
-A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('GREMWI', outDir)``).
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 4×10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('GREMWI', outDir)``).
 
 .. image:: ../_images/models/GREMWI_figure.png
    :width: 100%

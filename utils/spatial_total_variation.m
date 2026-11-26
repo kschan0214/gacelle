@@ -23,6 +23,10 @@
 %
 function loss_reg = spatial_total_variation(parameters, mask, lambda, regmap, TVmode, voxelSize)
 
+% accept a single map name (char/string) and a numeric lambda as well as cell arrays
+if ischar(regmap) || isstring(regmap); regmap = cellstr(regmap); end
+if ~iscell(lambda); lambda = num2cell(lambda); end
+
 % regularisation term
 loss_reg = 0;
 if lambda{1} > 0
