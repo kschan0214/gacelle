@@ -66,6 +66,7 @@ Table of Contents
    supported_models/NEXI
    supported_models/mcmicro
    supported_models/NODDI
+   supported_models/MAPMRI
    supported_models/IVIM
    supported_models/DTI
    supported_models/DKI
