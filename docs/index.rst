@@ -51,6 +51,7 @@ Table of Contents
    advanced/automatic_memory_management
    advanced/askadam_convergence
    advanced/askadam_parameter_transform
+   advanced/askadam_learning_rate
    advanced/mcmc_sampler_options
    advanced/mcmc_bayes
 

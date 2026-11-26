@@ -509,6 +509,8 @@ classdef gpuR2starMapping < handle
 
                 % askadam
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'initialLearnRate'); fitting2.initialLearnRate = 0.03; end   % askadam: per-model learning-rate study (docs: askadam learning rate)
+                if ~isfield(fitting,'decayRate');        fitting2.decayRate        = 5e-4; end
                 if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
 
             end

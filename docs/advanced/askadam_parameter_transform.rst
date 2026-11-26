@@ -140,6 +140,8 @@ A standalone Adam loop (identical for every transform, learning rates matched so
 Benchmark across the GACELLE models
 ------------------------------------
 
+Scripts: ``tests/validation/askadam_benchmark/`` (``run_benchmark('transform', outDir)``, then ``analyse_transform_study(outDir)``). The numbers below were obtained with the generic learning rate (1e-3, no decay), before the per-model defaults of :ref:`askadam-learning-rate`.
+
 Each model class was fitted with ``askadam`` to the phantom of its noise-propagation demo (``<Model>/demo_*noise*propagation*.m``: the demo's protocol, parameter ranges and SNR, 1000 voxels). The class defaults were used except for ``parameterTransform``, starting from the demo's starting point, at two iteration budgets: 300 iterations and the class default. The error measure is the median absolute error divided by the range of the true values, averaged over the parameters (``gpuDTI``: FA and MD; ``gpuDKI``: MK, AK, RK, FA and MD, with ``'L2'`` and ``constraint.lambda = 1``). The median is used because a few voxels with a near-zero apparent diffusivity give very large kurtosis errors.
 
 .. list-table:: Median absolute error / range (lower is better), demo start

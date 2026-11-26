@@ -272,8 +272,8 @@ classdef gpuAxCaliberSMT < handle
         % mask      : 3D signal mask, [x,y,slice]
         % fitting   : fitting algorithm parameters
         %   .Nepoch             : no. of maximum iterations, default = 4000
-        %   .initialLearnRate   : initial gradient step size, defaulr = 0.01
-        %   .decayRate          : decay rate of gradient step size; learningRate = initialLearnRate / (1+decayRate*epoch), default = 0.0005
+        %   .initialLearnRate   : initial gradient step size, default = 3e-3 (askadam)
+        %   .decayRate          : decay rate of gradient step size; learningRate = initialLearnRate / (1+decayRate*epoch), default = 2e-3 (askadam)
         %   .convergenceValue   : convergence tolerance, based on the slope of last 'convergenceWindow' data points on loss, default = 1e-8
         %   .convergenceWindow  : number of data points to check convergence, default = 20
         %   .tol                : stop criteria on metric value, default = 1e-3
@@ -808,6 +808,8 @@ classdef gpuAxCaliberSMT < handle
 
                 % askadam
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'initialLearnRate'); fitting2.initialLearnRate = 3e-3; end   % askadam: per-model learning-rate study (docs: askadam learning rate)
+                if ~isfield(fitting,'decayRate');        fitting2.decayRate        = 2e-3; end
 
                 if ~isfield(fitting,'regmap');              fitting2.regmap             = 'a';             end
 

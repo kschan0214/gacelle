@@ -50,6 +50,7 @@ classdef AskadamParameterTransformTest < matlab.unittest.TestCase
             o   = gpuIVIM(b); o = o.updateProperty(struct('solver', 'askadam'));
             for k = 1:numel(o.modelParams)
                 p = o.modelParams{k}; x = o2.final.(p);
+                if strcmp(p, 'S0'); x = x(mask) ./ o2.signalScale(mask); end   % S0 is returned in data units; bounds are relative
                 testCase.verifyTrue(all(isfinite(x(:))), p);
                 testCase.verifyTrue(all(x(:) >= o.lb(k) & x(:) <= o.ub(k)), p);
             end

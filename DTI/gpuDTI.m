@@ -692,6 +692,8 @@ classdef gpuDTI < handle
             if ~isfield(fitting,'solver');      fitting.solver = 'askadam';        end
             if strcmpi(fitting.solver,'askadam')
                 fitting2 = askadam.check_set_default_basic(fitting);
+                if ~isfield(fitting,'initialLearnRate'); fitting2.initialLearnRate = 3e-3; end   % askadam: per-model learning-rate study (docs: askadam learning rate)
+                if ~isfield(fitting,'decayRate');        fitting2.decayRate        = 0; end
                 if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % askadam: same accuracy as 'sigmoid' at convergence, faster (docs: askadam parameter transform)
                 if ~isfield(fitting,'tol');                fitting2.tol = 0;                end   % askadam's 1e-3 is an absolute loss: the normalised L2 loss is below it at SNR > ~30
                 if ~isfield(fitting,'convergenceGradTol'); fitting2.convergenceGradTol = 0; end   % absolute; too large for the normalised L2 loss

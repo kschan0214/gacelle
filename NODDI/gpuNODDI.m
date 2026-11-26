@@ -655,6 +655,9 @@ classdef gpuNODDI < handle
                 if ~isfield(fitting,'tol');         fitting2.tol    = 0;               end   % see estimate
                 if ~isfield(fitting,'convergenceGradTol'); fitting2.convergenceGradTol = 0; end   % absolute; too large for the normalised L2 loss
                 if ~isfield(fitting,'parameterTransform'); fitting2.parameterTransform = 'linear'; end   % see estimate
+                rotinv = isfield(fitting,'signalType') && strcmpi(fitting.signalType,'rotinv');
+                if ~isfield(fitting,'initialLearnRate'); fitting2.initialLearnRate = 0.03 - 0.02 * rotinv; end   % askadam: per-model learning-rate study (docs: askadam learning rate) ('full' 0.03, 'rotinv' 0.01)
+                if ~isfield(fitting,'decayRate');        fitting2.decayRate        = 0; end
             else
                 fitting2                = mcmc.check_set_default_basic(fitting);
                 if ~isfield(fitting,'mcmcClass');   fitting2.mcmcClass = 'mcmc';    end
