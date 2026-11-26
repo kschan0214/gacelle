@@ -10,9 +10,24 @@ Multi-echo AxCaliberSMT (ME-AxCaliberSMT) estimates the axon radius together wit
 
 The model describes myelinated axons. In grey matter and CSF the fitted r has no physical meaning, so report r only within white matter.
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - spherical means at several echo times ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - ``f``, ``fcsf``, ``DeR``, axon radius ``r`` (µm), ``R2e``, ``k2a``, ``R2c``, ``S0``
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.01, ``decayRate`` 0.0005, ``parameterTransform`` ``'sine'``, loss ``'L1'``, start ``'likelihood'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``AxCaliberSMT/demo_gpuMEAxCaliberSMT_NoisePropagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuMEAxCaliberSMT(b, ldelta, BDELTA, te, tissueProperties, model, Nav);
@@ -23,14 +38,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../AxCaliberSMT/gpuMEAxCaliberSMT.m
     :language: matlab
     :lines: 14-43
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuMEAxCaliberSMT.rst
+
+Options
+^^^^^^^
 ``obj = gpuMEAxCaliberSMT(b, ldelta, BDELTA, te, tissueProperties, model, Nav);``
 
 .. list-table::
@@ -73,14 +90,36 @@ I/O overview
    * - pars0
      - (optional) starting points, one field per model parameter
 
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.lambdaR2cPrior``
+     - 0
+     - penalty pulling the intrinsic axonal R2 (``R2c``) towards its nominal value
+   * - ``fitting.start = 'multistart'``
+     - —
+     - sweep of ``sweepParam`` (default ``r``) over ``sweepN`` (4) values between ``sweepMin`` and ``sweepMax``; ``seedSmoothWindow`` smooths the chosen seeds
+   * - ``fitting.regmap``
+     - ``'r'``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+   * - ``isFitR2a``, ``lambdaR2aPrior``
+     - —
+     - legacy names of ``isFitR2c``, ``lambdaR2cPrior`` (still accepted)
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
 Bayesian priors (experimental)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuMEAxCaliberSMT`` can be fitted with a population prior (optionally per tissue/tract label) and a spatial prior. See :ref:`mcmc-bayes`. In vivo, fixed tissue labels (e.g. a tract, other white matter, grey matter and CSF) worked better than a learned two-group prior, which was multimodal.
 
-Example
-^^^^^^^
-
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../AxCaliberSMT/demo_gpuMEAxCaliberSMT_NoisePropagation.m

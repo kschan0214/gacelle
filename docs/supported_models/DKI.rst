@@ -15,9 +15,24 @@ As for :ref:`supportedmodels-dti`, the fit uses the signal, so real-valued data 
 
 Reference: `Jensen, J.H., Helpern, J.A., Ramani, A., Lu, H., Kaczynski, K., 2005. Diffusional kurtosis imaging: the quantification of non-Gaussian water diffusion by means of magnetic resonance imaging. Magn Reson Med 53, 1432-1440. <https://doi.org/10.1002/mrm.20508>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-shell diffusion, one diffusion time, b ≤ 2.5–3 ms/µm² ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - ``S0`` (data units), six diffusion tensor elements (µm²/ms), 15 kurtosis tensor elements
+   * - Solvers
+     - askadam (constraint, spatial TV), mcmc, mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.01, ``decayRate`` 0.002, ``parameterTransform`` ``'linear'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``DKI/demo_gpuDKI_invivo.m``, ``DKI/demo_noise_propagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuDKI(b, bvec);
@@ -25,16 +40,18 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../DKI/gpuDKI.m
     :language: matlab
     :lines: 7-14,23-30
 
 ``fitting.tensorParam = 'MDdeviatoric'`` replaces the 6 diffusion-tensor elements by MD and 5 deviatoric terms, as in :ref:`supportedmodels-dti`; the 15 kurtosis elements are the same in both. By default only box bounds are applied: neither a positive apparent diffusivity nor a non-negative apparent kurtosis is enforced. ``fitting.constraint`` (askadam) adds both (see :ref:`dki-black-voxels`).
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuDKI.rst
+
+Options
+^^^^^^^
 ``obj = gpuDKI(b, bvec);``
 
 .. list-table::
@@ -112,11 +129,31 @@ I/O overview
 .. note::
    As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.tensorParam``, so construct a new object for each fit with a different solver.
 
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.TVepsilon``
+     - 1e-3
+     - smoothing of the joint TV norm (``TVtype = 'joint'``)
+   * - ``fitting.tol``, ``fitting.convergenceGradTol``
+     - 0, 0
+     - absolute stopping thresholds switched off
+   * - ``fitting.regmap``
+     - ``{'S0'}``
+     - map(s) regularised by TV; ``'W'`` (or ``'kurtosis'``) = the 15 kurtosis elements
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
 .. _dki-black-voxels:
 
 Black voxels in the kurtosis maps: constraint and spatial regularisation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 **Cause.** The apparent kurtosis is :math:`K_{app}(\mathbf{n}) = \bar{D}^2 W(\mathbf{n}) / D_{app}(\mathbf{n})^2`. Where :math:`D_{app}` is small, noise in the kurtosis elements is strongly amplified. This happens mainly perpendicular to coherent white matter (corpus callosum, especially the splenium; corticospinal tract), where the radial diffusivity is a fraction of MD: with MD/RD of about 4 the amplification of :math:`W` in RK is about 16-fold. An unconstrained fit can then return a negative or near-zero radial kurtosis in a few high-FA voxels, which appear as black voxels in RK (and MK) maps, or very large values where :math:`D_{app} \to 0`. Log-linear fits such as MRtrix ``dwi2tensor`` avoid this with their ``-constrain`` option; without constraints they show the same effect.
 
 **Mitigation 1: constraint** (``fitting.constraint``, askadam). The fit is penalised wherever, over ``Ndir`` directions, :math:`D_{app} < 0`, :math:`K_{app} < 0` or (``isKmax = true``) :math:`K_{app} > 3/(b_{max} D_{app})`, the constraints of MRtrix ``dwi2tensor -constrain``. Each violation is converted to the normalised signal error it causes at :math:`b_{max}` and penalised with the same norm as the data term (absolute value for ``'L1'``/``'huber'``, square for ``'L2'``), so ``lambda = 1`` weighs a violation like a residual of the same size whatever the loss and the noise level. The penalty acts only where a constraint is violated; elsewhere the fit is unchanged. It makes the fit several times slower (the penalty is evaluated over ``Ndir`` directions at every iteration).
@@ -148,7 +185,7 @@ Black voxels in the kurtosis maps: constraint and spatial regularisation
    Public demo data (ds006181, sub-01, Δ = 13 ms, b ≤ 2.5 ms/µm²), askadam with the class defaults (``'L2'`` unless stated), 13 slices around the corpus callosum; fit time in the titles. Rows: MK, AK, RK, RK in the splenium (zoom), and the change in RK relative to the constraint-only fit. Without the constraint, black voxels appear in RK (and MK) in the splenium. The constraint removes the negative values (RK < 0.5 in voxels with FA > 0.6: 1.8% → 0.1%), but dark voxels remain in the splenium (zoom). The joint TV with a normalised ``lambda`` of 0.3 removes them; 1 smooths further and visibly lowers AK. The element-wise TV at about a third of the ``lambda`` (0.1, 0.35) gives nearly the same maps. The ``'L1'`` loss (last column) leaves the dark splenium voxels like the ``'L2'`` constraint-only fit and is noisier. White-matter (FA > 0.3) median AK: 0.751 (constraint), 0.672 and 0.523 (joint TV 0.3 and 1), 0.687 and 0.548 (element TV 0.1 and 0.35), 0.747 (``'L1'``). Script: ``tests/validation/dki_regularisation/dki_options_figure.m``.
 
 .. note::
-   Example (MWDWI in vivo, 2 mm, 250 volumes up to b = 3 ms/µm², b = 0 SNR about 50 in white matter; askadam ``'L2'``).
+   Example (an in-house in vivo dataset, 2 mm, 250 volumes up to b = 3 ms/µm², b = 0 SNR about 50 in white matter; askadam ``'L2'``).
 
    * **Constraint**, on a phantom whose truth is a constrained fit of these data (splenium, 871 voxels): without the constraint, 11.6% of the voxels had an RK error above 0.5 and 8.2% an RK below 0.8 (truth 2.8%). With ``lambda`` = 0.1, 1, 10 and 100, the RK error above 0.5 fell to 5.9%, 5.4%, 5.5% and 5.9%, the mean absolute RK error fell from 0.26 to 0.16, and white matter as a whole was unchanged. ``lambda`` = 1 had the fewest large errors, at about 1.7 times the unconstrained fit time (2.7 times at ``lambda`` >= 10). MRtrix ``dwi2tensor -constrain`` on the same phantom: 6.5% above 0.5, mean absolute error 0.60 (a few large outliers). In vivo, the constraint removed all negative RK in the splenium (6% of its voxels without it), and the voxel-wise correlation of RK with MRtrix ``-constrain`` rose from 0.66 to 0.99.
    * **Joint TV with a normalised** ``lambda``, with the constraint, 13 slices around the splenium. Black voxels are counted as RK < 0 or below half the median of the white-matter voxels around them.
@@ -160,13 +197,16 @@ Black voxels in the kurtosis maps: constraint and spatial regularisation
      - ``TVtype = 'element'`` gave the same results at a third of the ``lambda`` (0.1 and 0.35). TV without the constraint left more black voxels in vivo (3.4% in the splenium at ``lambda`` 1), so use both.
 
 .. note::
-   Choosing ``lambda``. The constraint ``lambda`` has the same meaning for every loss (0.1-10 behaved alike above; 1 is a reasonable default). With ``TVnormalise = true`` the TV ``lambda`` is normalised by the noise level, but its effect on the maps still depends on the SNR, the resolution and the tissue: at the same ``lambda``, the noisier ds006181 data (data-loss scale 2.8 times that of the MWDWI data) lost more AK than the MWDWI data. For the joint TV, ``lambda`` = 0.3 is a mild setting that removes most dark voxels at a few percent of AK, and ``lambda`` = 1 removes nearly all of them at 10-30% of AK (``'element'``: about 0.1 and 0.35). Judge on your data by the RK maps in high-FA white matter and by the medians of AK and RK in a tract of interest. Both penalties are off by default and the default fit is unchanged.
+   Choosing ``lambda``. The constraint ``lambda`` has the same meaning for every loss (0.1-10 behaved alike above; 1 is a reasonable default). With ``TVnormalise = true`` the TV ``lambda`` is normalised by the noise level, but its effect on the maps still depends on the SNR, the resolution and the tissue: at the same ``lambda``, the noisier ds006181 data (data-loss scale 2.8 times that of the in-house data) lost more AK than the in-house data. For the joint TV, ``lambda`` = 0.3 is a mild setting that removes most dark voxels at a few percent of AK, and ``lambda`` = 1 removes nearly all of them at 10-30% of AK (``'element'``: about 0.1 and 0.35). Judge on your data by the RK maps in high-FA white matter and by the medians of AK and RK in a tract of interest. Both penalties are off by default and the default fit is unchanged.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. TV regularisation acts within each segment. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-Example
-^^^^^^^
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuDKI`` can be fitted with a hierarchical (population) prior and a spatial prior. With 22 parameters per voxel, MCMC is slow; check ``out.diagnostics.rhat``. See :ref:`mcmc-bayes`.
 
+Examples
+^^^^^^^^
 Example script for noise propagation (simulated data):
 
 .. literalinclude:: ../../DKI/demo_noise_propagation.m
@@ -176,8 +216,3 @@ Example script for in vivo data (public demo data ds006181; constraint, and cons
 
 .. literalinclude:: ../../DKI/demo_gpuDKI_invivo.m
     :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuDKI`` can be fitted with a hierarchical (population) prior and a spatial prior. With 22 parameters per voxel, MCMC is slow; check ``out.diagnostics.rhat``. See :ref:`mcmc-bayes`.

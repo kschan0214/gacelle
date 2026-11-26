@@ -9,9 +9,24 @@ Reference: `Chan, K.-S., Ma, Y., Lee, H., Marques, J.P., Olesen, J.L., Coelho, S
 
 The underlying NEXI model was originally proposed by Jelescu, I.O., de Skowronski, A., Geffroy, F., Palombo, M., Novikov, D.S., 2022. Neurite Exchange Imaging (NEXI): A minimal model of diffusion in gray matter with inter-compartment water exchange. NeuroImage 256, 119277.
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - spherical means at several diffusion times ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - neurite fraction ``fa``, ``Da``, ``De`` (µm²/ms), exchange rate ``ra`` (1/ms), ``p2`` (with ``lmax = 2``)
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.001, ``decayRate`` 0.002, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'likelihood'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``NEXI/demo_gpuNEXI_NoisePropagation.m``, ``NEXI/demo_gpuNEXI_NoisePropagation_advanced.m``, ``NEXI/demo_gpuNEXI_invivo.m``, ``NEXI/demo_gpuNEXI_invivo_bayes.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuNEXI(bval, BDELTA, varargin)
@@ -19,14 +34,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../NEXI/gpuNEXI.m
     :language: matlab
     :lines: 28-32
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuNEXI.rst
+
+Options
+^^^^^^^
 ``obj = gpuNEXI(bval, BDELTA);``
 
 .. list-table::
@@ -65,7 +82,7 @@ I/O overview
    * - extradata.BDELTA
      - 1D diffusion time [1xdiffusion], same order as 'dwi' [ms] (Optional, only if 'dwi' is full acquisition)
    * - extradata.sigma
-     - 3D noise map, [x,y,z] (Optional, only needed for the NEXIrice noise model)
+     - (``regularisationType = 'prior'``) prior width for each ``regmap`` parameter, struct with one field per parameter (see ``extradata.mu``)
    * - extradata.surf_dir
      - FreeSurfer surf directory (Required if fitting.dataType = 'surface')
    * - extradata.hemisphere
@@ -86,19 +103,53 @@ I/O overview
      - Starting point method, 'likelihood' (default) | 'default' | 1xM parameters array
 
 .. note::
-   As of v0.5.0, ``gpuNEXI`` dispatches internally on ``fitting.solver``: the same object handles both the askAdam and MCMC solvers, and setting ``fitting.solver = 'mcmc'`` runs the MCMC path without needing a separate object. A standalone ``gpuNEXImcmc`` class, if still present in the repository, is likely a thin or legacy wrapper around this dispatch rather than an independently maintained implementation.
-
-.. note::
    ``fitting.dataType = 'surface'`` expects ``data``/``mask`` in ``[1, Nvertex, Nhemi]`` convention and requires ``extradata.surf_dir`` and ``extradata.hemisphere``. It bypasses ``fitting.TVmode`` entirely: spatial regularisation is dispatched through a mesh-based total variation operator over the cortical surface rather than the volumetric one. Automatic segmentation in surface mode is exact-only, so ``fitting.NSegmentUser`` must be ``1`` or the number of hemispheres.
 
    ``fitting.regularisationType = 'prior'`` fits a normal-distribution prior on the parameter(s) named in ``fitting.regmap`` instead of total variation, and requires ``extradata.mu`` and ``extradata.sigma`` (one field per name in ``fitting.regmap``). This path is available for either ``dataType``.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
+More options:
 
-Example
-^^^^^^^
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
 
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``'fa'``
+     - map(s) regularised (TV, or the Gaussian prior with ``regularisationType = 'prior'``)
+   * - ``extradata.mu``, ``extradata.sigma``
+     - —
+     - ``regularisationType = 'prior'``: prior mean and width for each ``regmap`` parameter
+   * - ``extradata.noiseSigma``, ``extradata.priorLabels``
+     - —
+     - noise map and tissue labels for ``mcmc_bayes``
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NEXI', outDir)``).
+
+.. image:: ../_images/models/NEXI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/NEXI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuNEXI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
+
+.. literalinclude:: ../../NEXI/demo_gpuNEXI_invivo_bayes.m
+    :language: matlab
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../NEXI/demo_gpuNEXI_NoisePropagation.m
@@ -112,14 +163,4 @@ Example script for noise propagation with full diffucion table:
 Example script for in vivo data:
 
 .. literalinclude:: ../../NEXI/demo_gpuNEXI_invivo.m
-    :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuNEXI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
-
-.. literalinclude:: ../../NEXI/demo_gpuNEXI_invivo_bayes.m
     :language: matlab

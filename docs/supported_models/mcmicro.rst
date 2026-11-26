@@ -7,9 +7,24 @@ mcmicro estimates neurite volume fraction and intrinsic (microscopic) diffusivit
 
 Reference: `Kaden, E., Kelm, N.D., Carson, R.P., Does, M.D., Alexander, D.C., 2016. Multi-compartment microscopic diffusion imaging. NeuroImage 139, 346-359. <https://doi.org/10.1016/j.neuroimage.2016.06.002>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - spherical means (optionally at several TE) ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - intra-axonal fraction ``f``, diffusivity ``D`` (µm²/ms), ``R2a``, ``R2e`` (1/s, multi-TE)
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.003, ``decayRate`` 0.002, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'likelihood'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``mcmicro/demo_gpumcmicro_invivo_bayes.m``, ``mcmicro/demo_invivo.m``, ``mcmicro/demo_noise_propagation.m``, ``mcmicro/demo_noise_propagation_wR2.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpumcmicro(b, te);
@@ -17,14 +32,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../mcmicro/gpumcmicro.m
     :language: matlab
     :lines: 27-31
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpumcmicro.rst
+
+Options
+^^^^^^^
 ``obj = gpumcmicro(b, te);``
 
 .. list-table::
@@ -56,10 +73,6 @@ I/O overview
      - 1D b-values [1xdwi], same order as 'data' [ms/um2] (Optional, only if 'data' is full acquisition)
    * - extraData.bvec
      - 2D b-vector [3xdwi], same order as 'data' (Optional, only if 'data' is full acquisition)
-   * - extraData.ldelta
-     - 1D gradient pulse duration [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
-   * - extraData.BDELTA
-     - 1D diffusion time [1xdwi], same order as 'data' [ms] (Optional, only if 'data' is full acquisition)
    * - extraData.D
      - 3D fixed intrinsic diffusivity map, [x,y,z] [um2/ms] (Required if fitting.isFitD = false)
    * - fitting
@@ -79,11 +92,49 @@ I/O overview
 .. note::
    Unlike ``gpuNEXI``, this class does not expose a working ``fitting.lmax`` option: the value is hardcoded to ``0`` everywhere it is used (``prepare_dwi_data``, ``compute_optimisation_weights``, ``estimate_prior``), so only the l=0 (orientation-averaged) rotational invariant is ever fitted. A ``fitting.lmax`` line appears in this file's ``fit()`` docstring but has no effect; it looks like it was copied from a related class and not wired up here.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-Example
-^^^^^^^
+More options:
 
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``extraData.te``
+     - —
+     - echo time of each volume [s] (full acquisition with several TE)
+   * - ``fitting.regmap``
+     - ``{'f'}``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+   * - ``extraData.noiseSigma``, ``extraData.priorLabels``
+     - —
+     - noise map and tissue labels for ``mcmc_bayes``
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('mcmicro', outDir)``).
+
+.. image:: ../_images/models/mcmicro_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/mcmicro.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpumcmicro`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
+
+.. literalinclude:: ../../mcmicro/demo_gpumcmicro_invivo_bayes.m
+    :language: matlab
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../mcmicro/demo_noise_propagation.m
@@ -92,14 +143,4 @@ Example script for noise propagation:
 Example script for in vivo data:
 
 .. literalinclude:: ../../mcmicro/demo_invivo.m
-    :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpumcmicro`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
-
-.. literalinclude:: ../../mcmicro/demo_gpumcmicro_invivo_bayes.m
     :language: matlab

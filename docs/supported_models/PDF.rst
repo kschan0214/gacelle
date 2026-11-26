@@ -7,9 +7,24 @@ PDF (Projection onto Dipole Fields) is a background field removal method for QSM
 
 Reference: `Liu, T., Khalidov, I., de Rochefort, L., Spincemaille, P., Liu, J., Tsiouris, A.J., Wang, Y., 2011. A novel background field removal method for MRI using projection onto dipole fields (PDF). NMR in Biomedicine 24, 1129-1136. <https://doi.org/10.1002/nbm.1670>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - QSM: total field map [Hz] and weights ``[x,y,z]``
+   * - Fitted parameters
+     - background susceptibility ``chi_b`` (ppm); outputs background and local field
+   * - Solvers
+     - askadam
+   * - askadam defaults
+     - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start — (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``qsm/demo_gpuPDF_invivo.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuPDF(voxelSize, B0, B0dir, dTE);
@@ -17,14 +32,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../qsm/gpuPDF.m
     :language: matlab
     :lines: 52-56
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuPDF.rst
+
+Options
+^^^^^^^
 ``obj = gpuPDF(voxelSize, B0, B0dir, dTE);``
 
 .. list-table::
@@ -77,11 +94,18 @@ I/O overview
 .. note::
    Regularisation is not user-configurable despite ``fitting.lambda``/``regmap``/``TVmode`` existing as generic askAdam fields: ``check_set_default`` forces ``fitting2.lambda = {0}`` unconditionally, with the comment that askAdam's built-in TV regulariser cannot be used here because of the inverted-mask parameter support. Also unlike every other GACELLE model class, ``gpuPDF`` does **not** run the automatic GPU memory manager: the source comments explain that the dipole convolution is a global operation, so the volume cannot be segmented along any spatial axis without changing the forward operator. Large volumes are handled only by zero-padding (``this.gapMinMM``), not by spatial segmentation.
 
-Example
-^^^^^^^
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('PDF', outDir)``).
 
+.. image:: ../_images/models/PDF_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/PDF.rst
+
+Examples
+^^^^^^^^
 Example script for in vivo data:
 
 .. literalinclude:: ../../qsm/gpuPDF.m
     :language: matlab
-

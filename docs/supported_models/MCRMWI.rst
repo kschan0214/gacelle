@@ -11,9 +11,24 @@ Reference: `Chan, K.-S., Marques, J.P., 2020. Multi-compartment relaxometry and 
 
 Chan, K.-S., Kim T.H., Bilgic B., Marques J.P., 2022. Semi-supervised learning for fast multi-compartment relaxometry myelin water imaging (MCR-MWI). In: Proceedings 30th Annual Meeting ISMRM, London, UK, 1639. (EPG-X neural-network acceleration used by ``fitting.isEPG``)
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-echo complex GRE at several flip angles ``[x,y,z,Necho,Nfa]``
+   * - Fitted parameters
+     - as GREMWI plus R1 of the intra-/extra-axonal water (``R1IEW``) and the exchange rate ``kIEWM``
+   * - Solvers
+     - askadam (optional priors), mcmc (MH), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.003, ``decayRate`` 0.0005, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``MCRMWI/demo_gpuMCRMWI_invivo.m``, ``MCRMWI/demo_gpuMCRMWI_noisePropagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuMCRMWI(te,tr,fa,fixed_params);
@@ -21,14 +36,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../MCRMWI/gpuMCRMWI.m
     :language: matlab
     :lines: 42-46
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuMCRMWI.rst
+
+Options
+^^^^^^^
 ``obj = gpuMCRMWI(te,tr,fa,fixed_params);``
 
 .. list-table::
@@ -115,7 +132,7 @@ I/O overview
    * - fitting.epgx_mag_ann
      - Path to the pretrained EPG-X magnitude MLP .mat file. Default ships with GACELLE; see note below.
    * - fitting.isMultiStep
-     - default = false. Present in check_set_default but not read elsewhere in this file; see note below.
+     - default = false. Reserved; it currently has no effect.
    * - fitting.DIMWI
      - Structure variable for DIMWI (diffusion-informed MWI) options
    * - fitting.DIMWI.isFitIWF
@@ -128,19 +145,36 @@ I/O overview
      - Extracellular water R2* is a free parameter, default = true
 
 .. note::
-   As of the 23 June 2026 update, ``gpuMCRMWI`` dispatches internally on ``fitting.solver``: the same object handles both the askAdam and MCMC solvers, and setting ``fitting.solver = 'mcmc'`` runs the MCMC path without needing a separate object. This contradicts a stale header comment in the source file ("Support askadam.m only!") left over from before the merge; the actual dispatch code in ``estimate()``, ``fit()``, and ``check_set_default()`` fully implements the MCMC branch, so the comment should not be relied on.
-
-.. note::
    ``fitting.isEPG = true`` (default) replaces the analytical Bloch-McConnell exchange solution with a pretrained multilayer-perceptron surrogate (``fitting.epgx_phase_ann`` / ``fitting.epgx_mag_ann``) for speed. Both network paths are loaded unconditionally inside ``fit()`` regardless of ``fitting.isEPG``, so the files must exist even if you set ``isEPG = false``; the GACELLE-shipped defaults point to ``EPGXgen_net/MCRMWI_MLP_EPGX_RFphase50_T1M234_{phase,magn}.mat`` relative to the class file.
 
 .. note::
    ``fitting.isMultiStep`` defaults to ``false`` and is set in ``check_set_default``, but no other code in this file reads it. It currently has no effect; treat it as reserved rather than functional until confirmed otherwise.
 
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``'MWF'``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+   * - ``extraData.noiseSigma``
+     - —
+     - noise map for ``mcmc_bayes``
+   * - priors (``HCFMprior``, ``R2sEWgeIW``, ``GaussianPrior``)
+     - off
+     - askadam only; with ``solver = mcmc`` a non-zero ``lambda`` stops with an error
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
 .. _supportedmodels-MCRMWI-priors:
 
 Optional priors (askAdam)
 ^^^^^^^^^^^^^^^^^^^^^^^^^
-
 Three opt-in regularisers help with the weakly determined parameters of MCR-MWI: a prior on the compartmental frequencies from the hollow-cylinder fibre model (HCFM), a penalty that keeps the extra-cellular water R2* at or above the intra-axonal water R2*, and a Gaussian prior on chosen parameters with data-driven or user-given centres. All are off by default (``lambda = 0``), and the output is then identical to a fit without these options. They work with the askAdam solver only; with ``fitting.solver = 'mcmc'`` a non-zero ``lambda`` stops with the error ``gpuMCRMWI:priorAskadamOnly``.
 
 With either prior on, the askAdam loss becomes
@@ -318,11 +352,27 @@ Example:
 
 Reference: `Wharton, S., Bowtell, R., 2012. Fiber orientation-dependent white matter contrast in gradient echo MRI. PNAS 109, 18559–18564. <https://doi.org/10.1073/pnas.1211075109>`_
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-Example
-^^^^^^^
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('MCRMWI', outDir)``).
 
+.. image:: ../_images/models/MCRMWI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/MCRMWI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``gpuMCRMWI`` supports ``fitting.solver = 'mcmc'`` (Metropolis-Hastings) and ``fitting.mcmcClass = 'mcmc_bayes'``. On
+complex data the background frequency offset of each flip angle is sampled (``dfreqBKG1`` ... ``dfreqBKGN``) and
+returned as ``dfreqBKG`` ``[x,y,z,Nfa]``. The chains mix poorly for this model (many coupled parameters; the result
+depends on the start): run several chains and check ``out.diagnostics.rhat``. See :ref:`mcmc-bayes`.
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../MCRMWI/demo_gpuMCRMWI_noisePropagation.m

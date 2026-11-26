@@ -15,9 +15,24 @@ Because the fit uses the signal, it accepts **real-valued data with negative val
 
 Reference: `Basser, P.J., Mattiello, J., LeBihan, D., 1994. MR diffusion tensor spectroscopy and imaging. Biophys J 66, 259-267. <https://doi.org/10.1016/S0006-3495(94)80775-1>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - diffusion, one diffusion time, b ≤ 1 ms/µm² ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - ``S0`` (data units), six tensor elements (µm²/ms); with free-water elimination also ``fw``
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.003, ``decayRate`` 0, ``parameterTransform`` ``'linear'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``DTI/demo_gpuDTI_invivo.m``, ``DTI/demo_noise_propagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuDTI(b, bvec);
@@ -25,7 +40,6 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../DTI/gpuDTI.m
     :language: matlab
     :lines: 7-14,25-29
@@ -47,9 +61,12 @@ Both describe the same tensor and give the same signal. ``'MDdeviatoric'`` makes
 
 Positive definiteness is not enforced: the bounds keep the diagonal elements non-negative only. Voxels whose fitted tensor has a negative eigenvalue are flagged in ``out.<estimate>.derived.nonPSD`` (e.g. ``out.final.derived.nonPSD``).
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuDTI.rst
+
+Options
+^^^^^^^
 ``obj = gpuDTI(b, bvec);``
 
 .. list-table::
@@ -122,13 +139,33 @@ I/O overview
 .. note::
    As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.tensorParam``, so construct a new object for each fit with a different solver.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.lossFunction``
+     - ``'L1'``
+     - askadam loss; ``'L2'`` for least squares
+   * - ``fitting.tol``, ``fitting.convergenceGradTol``
+     - 0, 0
+     - absolute stopping thresholds switched off (they stop L2 fits at high SNR at the start)
+   * - ``fitting.regmap``
+     - ``{'S0'}``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
 
 .. _dti-free-water:
 
 Free-water elimination
 ^^^^^^^^^^^^^^^^^^^^^^
-
 Partial volume with cerebrospinal fluid (near the ventricles, in the fornix, with atrophy or oedema) raises MD and lowers FA of a single-tensor fit. ``fitting.freeWater = true`` fits the two-compartment model of Hoy et al. (2014):
 
 .. math::
@@ -158,9 +195,21 @@ with the tissue tensor :math:`\mathbf{D}`, the free-water fraction :math:`f_w` (
 
 Reference: `Hoy, A.R., Koay, C.G., Kecskemeti, S.R., Alexander, A.L., 2014. Optimization of a free water elimination two-compartment model for diffusion tensor imaging. NeuroImage 103, 323-333. <https://doi.org/10.1016/j.neuroimage.2014.09.053>`_
 
-Example
-^^^^^^^
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('DTI', outDir)``).
 
+.. image:: ../_images/models/DTI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/DTI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuDTI`` can be fitted with a hierarchical (population) prior and a spatial prior. With ``fitting.tensorParam = 'MDdeviatoric'`` the prior can be put on MD only. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Examples
+^^^^^^^^
 Example script for noise propagation (real-valued data, SNR 10), compared with the log-linear start:
 
 .. literalinclude:: ../../DTI/demo_noise_propagation.m
@@ -170,8 +219,3 @@ Example script for in vivo data (public demo data ds006181):
 
 .. literalinclude:: ../../DTI/demo_gpuDTI_invivo.m
     :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuDTI`` can be fitted with a hierarchical (population) prior and a spatial prior. With ``fitting.tensorParam = 'MDdeviatoric'`` the prior can be put on MD only. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.

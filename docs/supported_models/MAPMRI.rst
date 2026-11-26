@@ -25,9 +25,24 @@ References:
 * `Fick, R.H.J., Wassermann, D., Caruyer, E., Deriche, R., 2016. MAPL: Tissue microstructure estimation using Laplacian-regularized MAP-MRI and its application to HCP data. NeuroImage 134, 365-385. <https://doi.org/10.1016/j.neuroimage.2016.03.046>`_
 * `Garyfallidis, E., et al., 2014. Dipy, a library for the analysis of diffusion MRI data. Front Neuroinform 8, 8. <https://doi.org/10.3389/fninf.2014.00008>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-shell diffusion at one diffusion time ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - Hermite coefficients (50 at radial order 6); indices RTOP, RTAP, RTPP, MSD, QIV, NG
+   * - Solvers
+     - lsq, admm (positivity), askadam, mcmc
+   * - askadam defaults
+     - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'linear'``, loss ``'L2'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``MAPMRI/demo_gpuMAPMRI_invivo.m``, ``MAPMRI/demo_noise_propagation.m``
+
 Usage
 ^^^^^
-
 .. code-block:: matlab
 
     % b in ms/um2 (1000 s/mm2 = 1), Delta and delta in ms; one diffusion time
@@ -38,12 +53,10 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 The parameters are the coefficients ``c1`` ... ``cNc`` of the signal normalised by the mean b = 0 signal (50 at the default radial order 6, both bases), plus ``noise`` for MCMC. After the fit the coefficients of each estimate are normalised so that :math:`E(0) = 1`, and ``S0`` (:math:`E(0)` before the normalisation, in data units) is returned with them. The DTI step that sets the frame and the scales (a weighted log-linear fit as DIPY's ``TensorModel`` with the ``'WLS'`` method, all b-values by default) runs once for the volume before the solver.
 
-I/O overview
-^^^^^^^^^^^^
-
+Options
+^^^^^^^
 .. list-table::
    :widths: 25 75
    :header-rows: 1
@@ -92,7 +105,6 @@ I/O overview
 
 Solvers
 ^^^^^^^
-
 * ``'lsq'``: the closed-form solution :math:`\mathbf{c} = (\mathbf{M}^T\mathbf{M} + \lambda \mathbf{L})^{-1}\mathbf{M}^T \mathbf{y}`, batched on the GPU; also the starting point of the other solvers.
 * ``'askadam'``: the regulariser enters as :math:`N_c` pseudo-measurements :math:`\sqrt{\lambda}\, \mathbf{L}^{1/2} \mathbf{c} = 0` appended to the data, so the L2 loss is exactly :math:`\|\mathbf{M}\mathbf{c} - \mathbf{y}\|^2 + \lambda\, \mathbf{c}^T\mathbf{L}\mathbf{c}`. Two exact rewrites make it fast: ``compressData`` replaces the data by :math:`\mathbf{R}\mathbf{c} = \mathbf{z}` with :math:`\mathbf{R}^T\mathbf{R} = \mathbf{M}^T\mathbf{M} + \lambda\mathbf{L}` (:math:`N_c + 1` rows per voxel instead of :math:`N_b + N_c`; 3.8x faster on a 53 k-voxel slab), and ``whiten`` optimises :math:`\mathbf{w} = \mathbf{R}\mathbf{c}`, for which the data term is perfectly conditioned (6-26 iterations instead of 126-304; 20 s instead of 64 s on the slab). Without other terms askadam reaches the least-squares solution; its use is adding user-defined regularisation (e.g. askadam's spatial TV, ``fitting.lambda``, which acts on the coefficients and turns ``whiten`` off).
 * ``'mcmc'``: with the same pseudo-measurements the Gaussian likelihood includes the Gaussian prior :math:`\exp(-\lambda\, \mathbf{c}^T\mathbf{L}\mathbf{c} / 2\sigma^2)`. With 50 coefficients updated jointly the plain Metropolis-Hastings sampler does not move (posterior SD about 1e-6 in a test), so ``'MH'`` uses ``adaptStepSize`` and ``adaptCovariance`` by default (posterior SD about 5e-3); ``'ensemble'`` also mixes.
@@ -100,7 +112,6 @@ Solvers
 
 Positivity
 ^^^^^^^^^^
-
 The truncated Hermite expansion can give a propagator with negative values. DIPY's positivity constraint imposes :math:`P(\mathbf{r}) \ge -0.1` mm⁻³ on a grid of points together with :math:`E(0) = 1`. In GACELLE this is ``solver = 'admm'``; its defaults reproduce DIPY.
 
 .. list-table:: Options (defaults first)
@@ -144,7 +155,6 @@ One in vivo slice: RTOP, RTAP and MSD from the least-squares fit, with :math:`E(
 
 Validation
 ^^^^^^^^^^
-
 Against DIPY 1.8.0 ``MapmriModel`` (radial order 6), ds006181 sub-01 at Δ = 13 ms (δ = 6 ms; b = 0 and 8 shells up to 6 ms/µm², 426 volumes) and a phantom on the same protocol (2000 voxels, two crossing Gaussian tensors and free water, b = 0 SNR 30), solver ``'lsq'``:
 
 .. list-table::
@@ -174,9 +184,8 @@ Against DIPY 1.8.0 ``MapmriModel`` (radial order 6), ds006181 sub-01 at Δ = 13 
 
 All indices correlate with DIPY at r = 1.000000. On the phantom (100 voxels, weight 0.2) ``'askadam'`` reached the least-squares solution to about 1e-5, ``'admm'`` reproduced DIPY's positivity-constrained fit (cvxpy) to about 3e-5 in 0.7 s (DIPY 20 s), and the ``'mcmc'`` posterior mean was within about 1% of the least-squares solution (sampling). A single Gaussian tensor without regularisation is reproduced exactly (RTOP, MSD analytic; NG = 0).
 
-Example
-^^^^^^^
-
+Examples
+^^^^^^^^
 Example script for in vivo data (public demo data ds006181, Δ = 13 ms):
 
 .. literalinclude:: ../../MAPMRI/demo_gpuMAPMRI_invivo.m

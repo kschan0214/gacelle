@@ -20,7 +20,7 @@ release = '1.2-dev'
 # ]
 
 templates_path = []
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['_build', '_generated', 'Thumbs.db', '.DS_Store']
 
 
 

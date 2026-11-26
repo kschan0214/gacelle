@@ -7,9 +7,24 @@ GRE-MWI fits a three-pool (myelin water, intracellular/axonal water, extracellul
 
 Reference: `Chan, K.-S., Marques, J.P., 2020. Multi-compartment relaxometry and diffusion informed myelin water imaging - Promises and challenges of new gradient echo myelin water imaging methods. NeuroImage 221, 117159. <https://doi.org/10.1016/j.neuroimage.2020.117159>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-echo complex GRE, one flip angle ``[x,y,z,Necho]``
+   * - Fitted parameters
+     - S0, MWF, IWF, R2* and frequency shift of the myelin, intra- and extra-axonal water, background frequency, initial phase
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``MCRMWI/demo_gpuGREMWI_invivo.m``, ``MCRMWI/demo_gpuGREMWI_invivo_bayes.m``, ``MCRMWI/demo_gpuGREMWI_noisePropagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuGREMWI(te,fixed_params);
@@ -17,14 +32,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../MCRMWI/gpuGREMWI.m
     :language: matlab
     :lines: 31-35
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuGREMWI.rst
+
+Options
+^^^^^^^
 ``obj = gpuGREMWI(te,fixed_params);``
 
 .. list-table::
@@ -104,16 +121,48 @@ I/O overview
      - Extracellular water R2* is a free parameter, default = true
 
 .. note::
-   As of the June 2026 update, ``gpuGREMWI`` dispatches internally on ``fitting.solver``: the same object handles both the askAdam and MCMC solvers, and setting ``fitting.solver = 'mcmc'`` runs the MCMC path without needing a separate object.
-
-.. note::
    ``fitting.isComplex`` controls whether ``dfreqBKG`` and ``dpini`` (the residual background frequency and B1 phase offset parameters) are fitted at all: they are dropped from the model entirely when ``fitting.isComplex = false``, since they have no meaning for magnitude-only data. Note that ``check_set_default`` only downgrades ``isComplex`` to ``false`` automatically when the input ``data`` array is real-valued on a local copy of ``fitting`` that is not the one returned to the caller; if you are passing genuinely magnitude data, set ``fitting.isComplex = false`` explicitly rather than relying on auto-detection.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-Example
-^^^^^^^
+More options:
 
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``'MWF'``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0 (:ref:`askadam-regularisation`)
+   * - ``extraData.noiseSigma``, ``extraData.priorLabels``
+     - —
+     - noise map and tissue labels for ``mcmc_bayes``
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('GREMWI', outDir)``).
+
+.. image:: ../_images/models/GREMWI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/GREMWI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuGREMWI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
+
+.. literalinclude:: ../../MCRMWI/demo_gpuGREMWI_invivo_bayes.m
+    :language: matlab
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../MCRMWI/demo_gpuGREMWI_noisePropagation.m
@@ -122,14 +171,4 @@ Example script for noise propagation:
 Example script for in vivo data:
 
 .. literalinclude:: ../../MCRMWI/demo_gpuGREMWI_invivo.m
-    :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuGREMWI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
-
-.. literalinclude:: ../../MCRMWI/demo_gpuGREMWI_invivo_bayes.m
     :language: matlab

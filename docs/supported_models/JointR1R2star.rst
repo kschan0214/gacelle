@@ -7,9 +7,24 @@ JointR1R2star jointly estimates R1 (=1/T1) and R2* from a single-compartment rel
 
 Reference: `Deoni, S.C.L., Rutt, B.K., Peters, T.M., 2003. Rapid combined T1 and T2 mapping using gradient recalled acquisition in the steady state. Magnetic Resonance in Medicine 49, 515-526. <https://doi.org/10.1002/mrm.10407>`_ (VFA/DESPOT1 R1 model)
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-echo GRE magnitude at several flip angles ``[x,y,z,Necho,Nfa]``
+   * - Fitted parameters
+     - ``M0`` (data units), ``R1`` (1/s), ``R2star`` (1/s)
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.01, ``decayRate`` 0.002, ``parameterTransform`` ``'linear'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``R1R2s/demo_gpuJointR1R2starMapping_NoisePropagation.m``, ``R1R2s/demo_gpuJointR1R2starMapping_invivo.m``, ``R1R2s/demo_gpuJointR1R2starMapping_invivo_bayes.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuJointR1R2starMapping(te,tr,fa);
@@ -17,14 +32,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../R1R2s/gpuJointR1R2starMapping.m
     :language: matlab
     :lines: 25-29
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuJointR1R2starMapping.rst
+
+Options
+^^^^^^^
 ``obj = gpuJointR1R2starMapping(te,tr,fa);``
 
 .. list-table::
@@ -71,14 +88,46 @@ I/O overview
    * - fitting.weightPower
      - Power order of the weight (default = 2)
 
-.. note::
-   As of the June 2026 update, ``gpuJointR1R2starMapping`` dispatches internally on ``fitting.solver``: the same object handles both the askAdam and MCMC solvers, and setting ``fitting.solver = 'mcmc'`` runs the MCMC path without needing a separate object. A standalone ``gpuJointR1R2starMappingmcmc`` class, if still present in the repository, is likely a thin or legacy wrapper around this dispatch rather than an independently maintained implementation.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+More options:
 
-Example
-^^^^^^^
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
 
+   * - Option
+     - Default
+     - Description
+   * - ``extraData.trueFlipAngle``
+     - —
+     - actual flip angle map [deg] ``[x,y,z,Nfa]``; overrides ``b1`` × nominal flip angle
+   * - ``extraData.noiseSigma``, ``extraData.priorLabels``
+     - —
+     - noise map and tissue labels for ``mcmc_bayes`` (:ref:`mcmc-bayes`)
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('JointR1R2star', outDir)``).
+
+.. image:: ../_images/models/JointR1R2star_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/JointR1R2star.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuJointR1R2starMapping`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
+
+.. literalinclude:: ../../R1R2s/demo_gpuJointR1R2starMapping_invivo_bayes.m
+    :language: matlab
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../R1R2s/demo_gpuJointR1R2starMapping_NoisePropagation.m
@@ -87,14 +136,4 @@ Example script for noise propagation:
 Example script for in vivo data:
 
 .. literalinclude:: ../../R1R2s/demo_gpuJointR1R2starMapping_invivo.m
-    :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuJointR1R2starMapping`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
-
-.. literalinclude:: ../../R1R2s/demo_gpuJointR1R2starMapping_invivo_bayes.m
     :language: matlab

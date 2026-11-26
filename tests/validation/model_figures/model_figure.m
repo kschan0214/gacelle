@@ -1,0 +1,134 @@
+function model_figure(model, outDir, smoke)
+%MODEL_FIGURE in vivo figure of a model page: askadam, MCMC and the model's main option on a few slices of the public
+% demo data; maps side by side with the fit times, medians and (MCMC) R-hat.
+%
+%   model_figure('NODDI', outDir)          3 slices; MCMC: adaptive Metropolis-Hastings, 2 chains of 1e4 iterations
+%   model_figure('NODDI', outDir, true)    smoke test: 1 slice, short runs
+%
+% Models: R2star, JointR1R2star, GREMWI, MCRMWI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro, PDF. Writes
+% <model>_figure.png, <model>_figure.mat (maps, times, R-hat) and <model>_figure.txt to outDir. The figures are short
+% demonstrations on a few slices (not converged reference results): MCMC settings are modest, see below.
+%
+% Kwok-Shing Chan, kchan2@mgh.harvard.edu. Date created: 26 November 2026
+if nargin < 3; smoke = false; end
+if ~exist(outDir, 'dir'); mkdir(outDir); end
+addpath(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))))); addpath_gacelle;
+ns = 3; if smoke; ns = 1; end
+MC = struct('solver', 'mcmc', 'algorithm', 'MH', 'iteration', 1e4, 'burnin', 0.5, 'thinning', 10, 'repetition', 2, ...
+            'adaptStepSize', true, 'adaptCovariance', true, 'metric', {{'mean', 'std'}});
+if smoke; MC.iteration = 400; end
+AS = @(varargin) struct('solver', 'askadam', varargin{:});
+seed = 892396;
+switch model
+    % ------------------------------------------------------------------ GRE
+    case 'R2star'
+        X = load_gre_demo(ns, 1, false); img = X.img;
+        fit = @(f) gpuR2starMapping(X.te).estimate(img, X.mask, f);           % estimate(data, mask, fitting)
+        runs = {'askadam', AS(); 'askadam, weighted (isWeighted)', AS('isWeighted', true); 'mcmc (mean)', MC};
+        show = {'R2star', [0 50]; 'M0', []};
+    case 'JointR1R2star'
+        X = load_gre_demo(ns, 1:numel(dir(fullfile('~/Downloads/zenodo22666992/bids/derivatives/preprocessed/sub-003/ses-mri01/anat', '*_sepia_header.mat'))), false);
+        E = struct('b1', X.b1);
+        fit = @(f) gpuJointR1R2starMapping(X.te, X.tr, X.fa).estimate(X.img, X.mask, E, f);
+        runs = {'askadam', AS(); 'mcmc (mean)', MC};
+        show = {'R1', [0 2]; 'R2star', [0 50]; 'M0', []};
+    case 'GREMWI'
+        X = load_gre_demo(ns, 3, true); P = mwi_params(X);
+        E = struct('freqBKG', X.totalField / (gpuGREMWI.gyro * P.B0), 'pini', X.pini);
+        fit = @(f) gpuGREMWI(X.te, P).estimate(X.img, X.mask, E, f);
+        runs = {'askadam', AS(); 'mcmc (mean)', MC};
+        show = {'MWF', [0 0.2]; 'R2sMW', [0 300]; 'R2sIW', [0 30]};
+    case 'MCRMWI'
+        X = load_gre_demo(ns, 1:5, true); P = mwi_params(X); P.t1_mw = 234e-3;
+        E = struct('freqBKG', single(X.totalField / (gpuMCRMWI.gyro * P.B0)), 'pini', single(X.pini), 'b1', single(X.b1));
+        fit = @(f) gpuMCRMWI(X.te, X.tr, X.fa, P).estimate(X.img, X.mask, E, f);
+        % class defaults stop early in vivo (flat MWF); the in vivo demo's settings run to convergence
+        runs = {'askadam, class defaults', AS(); 'askadam, demo settings', AS('initialLearnRate', 0.01, 'decayRate', 0, 'convergenceValue', 1e-5, 'weightPower', 0.5); 'mcmc (mean)', MC};
+        show = {'MWF', [0 0.2]; 'R1IEW', [0 1.5]; 'kIEWM', [0 10]};
+    case 'PDF'
+        X = load_gre_demo(max(ns, 16), 3, true);                               % PDF needs a thicker slab (dipole field)
+        w = sum(abs(X.img).^2, 4); E = struct('weights', w ./ max(w(:)));
+        h = X.header; fit = @(f) gpuPDF(h.voxelSize, h.B0, h.B0_dir, h.delta_TE).estimate(X.totalField, X.mask, E, f);
+        runs = {'askadam', AS()};
+        show = {'backgroundField', [-60 60]; 'localField', [-15 15]};
+    % ------------------------------------------------------------------ diffusion
+    case 'DTI'
+        X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA) & (X.bval == 0 | (X.bval > 0.1 & X.bval <= 1));
+        fit = @(f) gpuDTI(X.bval(k), X.bvec(:, k)).estimate(X.dwi(:, :, :, k), X.mask, [], f);
+        runs = {'askadam (L2)', AS('lossFunction', 'L2'); 'askadam, free water', AS('lossFunction', 'L2', 'freeWater', true); 'mcmc (mean)', MC};
+        show = {'FA', [0 1]; 'MD', [0 3]; 'fw', [0 1]};
+    case 'NODDI'
+        X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA) & (X.bval == 0 | X.bval >= 0.3);
+        y = X.dwi(:, :, :, k); b = X.bval(k); g = X.bvec(:, k);
+        noise = std(double(y(:, :, :, b == 0)), 0, 4) .* X.mask;
+        fit = @(f) gpuNODDI(b(:), g.').estimate(y, X.mask, struct('noiseSigma', noise), f);
+        runs = {'askadam, full signal', AS('lossFunction', 'L2'); 'askadam, rotational invariants', AS('lossFunction', 'L2', 'signalType', 'rotinv'); 'mcmc (mean)', MC};
+        show = {'ficvf', [0 1]; 'ODI', [0 1]; 'fiso', [0 1]};
+    case 'SANDI'
+        X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA); [y, E] = dwi_sub(X, k);
+        fitS = @(Ds, f) gpuSANDI(X.bval(k), X.ldelta(k), X.BDELTA(k), Ds).estimate(y, X.mask, E, f);
+        fit = @(f) fitS(3 - (isfield(f, 'model') && strcmp(f.model, 'clinical')), f);   % clinical: Ds = 2
+        runs = {'askadam, standard', AS(); 'askadam, clinical', AS('model', 'clinical'); 'mcmc (mean), standard', MC};
+        show = {'fs', [0 0.6]; 'Rs', [0 12]; 'f', [0 1]};
+    case 'NEXI'
+        X = load_dwi_demo(ns); k = X.bval == 0 | X.bval > 2; [y, E] = dwi_sub(X, k);
+        fit = @(f) gpuNEXI(X.bval(k), X.BDELTA(k)).estimate(y, X.mask, E, f);
+        runs = {'askadam', AS(); 'mcmc (mean)', MC};
+        show = {'fa', [0 1]; 'ra', [0 0.1]; 'Da', [0 3]; 'De', [0 3]};
+    case 'AxCaliberSMT'
+        X = load_dwi_demo(ns); k = true(size(X.bval)); [y, E] = dwi_sub(X, k);
+        fit = @(f) gpuAxCaliberSMT(X.bval, X.ldelta, X.BDELTA, 1.7, 1.7, 1.7, 3).estimate(y, X.mask, E, f);
+        runs = {'askadam', AS(); 'askadam + 3D TV', AS('regmap', {{'a', 'f'}}, 'lambda', {{1e-5, 1e-4}}, 'TVmode', '3D', 'voxelSize', X.voxelSize); 'mcmc (mean)', MC};
+        show = {'a', [0 6]; 'f', [0 1]; 'fcsf', [0 0.5]};
+    case 'mcmicro'
+        X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA); [y, E] = dwi_sub(X, k);
+        fit = @(f) gpumcmicro(X.bval(k)).estimate(y, X.mask, E, f);
+        runs = {'askadam', AS(); 'mcmc (mean)', MC};
+        show = {'f', [0 1]; 'D', [0 3]};
+    otherwise
+        error('model_figure: unknown model %s', model);
+end
+if smoke; for r = 1:size(runs, 1); if strcmp(runs{r,2}.solver, 'askadam'); runs{r,2}.iteration = 100; end; end; end
+diary(fullfile(outDir, [model '_figure.log']));
+R = struct('label', runs(:,1), 'maps', [], 'tt', 0, 'rhat', NaN);
+for r = 1:size(runs, 1)
+    rng(seed); gpurng(seed); t0 = tic; [~, out] = evalc('fit(runs{r,2})'); R(r).tt = toc(t0);
+    src = 'final'; if strcmp(runs{r,2}.solver, 'mcmc'); src = 'mean'; end
+    for p = 1:size(show, 1); R(r).maps.(show{p,1}) = getmap(out, src, show{p,1}); end
+    if isfield(out, 'diagnostics') && isfield(out.diagnostics, 'rhat')
+        rh = struct2cell(out.diagnostics.rhat); rh = rh(cellfun(@isnumeric, rh)); mk = X.mask; rh = cellfun(@(x) median(x(mk & isfinite(x))), rh);
+        R(r).rhat = max(rh);
+    end
+    fprintf('%-34s %7.1f s\n', R(r).label, R(r).tt);
+end
+mask = X.mask; save(fullfile(outDir, [model '_figure.mat']), 'R', 'mask', 'show', '-v7.3');
+% table: medians in the mask
+fid = fopen(fullfile(outDir, [model '_figure.txt']), 'w'); pr = @(varargin) cellfun(@(id) fprintf(id, varargin{:}), {1, fid}, 'UniformOutput', false);
+pr('%s, %d slice(s), %d voxels. Median in the mask; time; MCMC: largest median R-hat over parameters (2 chains)\n', model, numel(X.z), nnz(mask));
+for r = 1:numel(R)
+    pr('%-34s %7.1f s', R(r).label, R(r).tt);
+    for p = 1:size(show, 1); v = R(r).maps.(show{p,1}); if isempty(v); pr('  %s -', show{p,1}); else; pr('  %s %.4g', show{p,1}, median(v(mask & isfinite(v)))); end; end
+    if isfinite(R(r).rhat); pr('  | R-hat %.3f', R(r).rhat); end
+    pr('\n');
+end
+fclose(fid);
+plot_model_figure(R, mask, show, fullfile(outDir, [model '_figure.png']));
+diary off
+end
+
+function v = getmap(out, src, name)
+v = [];
+if ~isfield(out, src); return; end
+S = out.(src);
+if isfield(S, name); v = double(gather(S.(name))); elseif isfield(S, 'derived') && isfield(S.derived, name); v = double(gather(S.derived.(name))); end
+if ~isempty(v); v = v(:, :, :, 1); end
+end
+
+function [y, E] = dwi_sub(X, k)
+y = X.dwi(:, :, :, k); E = struct('bval', X.bval(k), 'bvec', X.bvec(:, k), 'ldelta', X.ldelta(k), 'BDELTA', X.BDELTA(k));
+end
+
+function P = mwi_params(X)
+% fixed parameters of the myelin water models (as the in vivo demos)
+P.B0 = 3; P.rho_mw = 0.36 / 0.86; P.E = 0.02; P.x_i = -0.1; P.x_a = -0.1; P.B0dir = X.header.B0_dir;
+end

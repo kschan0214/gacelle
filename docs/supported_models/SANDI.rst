@@ -7,9 +7,24 @@ SANDI (Soma And Neurite Density Imaging) estimates apparent soma radius and sign
 
 Reference: `Palombo, M., Ianus, A., Guerreri, M., Nunes, D., Alexander, D.C., Shemesh, N., Zhang, H., 2020. SANDI: A compartment-based model for non-invasive apparent soma and neurite imaging by diffusion MRI. NeuroImage 215, 116835. <https://doi.org/10.1016/j.neuroimage.2020.116835>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - spherical means of multi-shell diffusion (high b) ``[x,y,z,Nvol]`` or the l = 0 invariants
+   * - Fitted parameters
+     - soma radius ``Rs`` (µm), soma fraction ``fs``, neurite fraction ``f``, ``Da``, ``De`` (µm²/ms); clinical: ``Rs``, ``fs``, ``f``
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.03, ``decayRate`` 0.002, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'likelihood'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``SANDI/demo_gpuSANDI_NoisePropagation.m``, ``SANDI/demo_gpuSANDI_invivo_bayes.m``, ``SANDI/demo_invivo.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuSANDI(b, ldelta, BDelta, Ds, varargin);
@@ -17,14 +32,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../SANDI/gpuSANDI.m
     :language: matlab
     :lines: 25-29
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuSANDI.rst
+
+Options
+^^^^^^^
 ``obj = gpuSANDI(b, ldelta, BDelta, Ds, varargin);``
 
 .. list-table::
@@ -91,11 +108,28 @@ I/O overview
 .. note::
    ``fitting.pulseType`` selects between the wide-pulse and narrow-pulse (Neuman) approximations for restricted diffusion within the spherical soma compartment; it has no effect on the neurite or extracellular compartments, which use the standard stick and isotropic-Gaussian signal forms regardless of this setting.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``{'fs'}``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+   * - ``extraData.noiseSigma``, ``extraData.priorLabels``
+     - —
+     - noise map and tissue labels for ``mcmc_bayes``
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
 
 Clinical SANDI
 ^^^^^^^^^^^^^^
-
 ``fitting.model = 'clinical'`` fits the reduced model of Lee et al. (2026) for clinical scanners (b up to about 6 ms/µm², long diffusion times), where the five-parameter fit is poorly determined. Only three parameters are fitted: ``Rs`` (bounds narrowed to 1–12 µm), ``fs`` and ``f``. The intra-neurite axial diffusivity is fixed (``fitting.clinicalDa``, default 1.85 µm²/ms) and the extracellular diffusivity is tied to the volume fractions,
 
 .. math::
@@ -114,9 +148,26 @@ Besides ``Rs``, ``fs`` and ``f``, the output has the derived maps ``fneurite``, 
 
 References: `Lee, H., et al., 2026. Clinical SANDI. Magn Reson Med. <https://doi.org/10.1002/mrm.70563>`_; `Lee, H.-H., et al., 2026. Magn Reson Med. <https://doi.org/10.1002/mrm.70490>`_ (extracellular diffusivity relation). Reference implementation: https://github.com/hansollee9/clinical.
 
-Example
-^^^^^^^
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('SANDI', outDir)``).
 
+.. image:: ../_images/models/SANDI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/SANDI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuSANDI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
+
+.. literalinclude:: ../../SANDI/demo_gpuSANDI_invivo_bayes.m
+    :language: matlab
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../SANDI/demo_gpuSANDI_NoisePropagation.m
@@ -125,14 +176,4 @@ Example script for noise propagation:
 Example script for in vivo data:
 
 .. literalinclude:: ../../SANDI/demo_invivo.m
-    :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuSANDI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-Example script for in vivo data with the hierarchical prior (BSP) and the hierarchical + spatial prior:
-
-.. literalinclude:: ../../SANDI/demo_gpuSANDI_invivo_bayes.m
     :language: matlab

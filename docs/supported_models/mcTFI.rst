@@ -15,9 +15,24 @@ The source file gives no reference for the joint complex parametrisation itself.
 
 These are the closest published methods to what the regularisation code implements, identified from the functions it calls; they are not stated as references anywhere in the source file itself.
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - QSM: multi-echo complex GRE with a field map and auxiliary maps
+   * - Fitted parameters
+     - ``M0``, ``R2star`` (1/s), susceptibility ``y`` (ppm), initial phase ``phi``
+   * - Solvers
+     - askadam
+   * - askadam defaults
+     - ``initialLearnRate`` 0.001, ``decayRate`` 0, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - —
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpumcTFI(voxelSize, B0, B0dir, te);
@@ -25,16 +40,18 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../qsm/gpumcTFI.m
     :language: matlab
     :lines: 18-21
 
 ``y`` is the preconditioned susceptibility (chi = extraData.P .* y) and ``phi`` is a per-voxel phase offset. There is no ``R1`` or solver-conditional ``noise`` term in this model, and no ``step`` array either, consistent with MCMC not being supported (see note below).
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpumcTFI.rst
+
+Options
+^^^^^^^
 ``obj = gpumcTFI(voxelSize, B0, B0dir, te);``
 
 .. list-table::
@@ -107,7 +124,6 @@ I/O overview
 
 ``estimate()`` does **not** run GACELLE's automatic GPU memory manager: like :ref:`supportedmodels-PDF`, the dipole convolution and the TV term are both global operations, so the volume cannot be segmented along any spatial axis without changing the operator. Large volumes are handled only by zero-padding (``this.gapMinMM``), not by spatial segmentation.
 
-Example
-^^^^^^^
-
+Examples
+^^^^^^^^
 See example here.

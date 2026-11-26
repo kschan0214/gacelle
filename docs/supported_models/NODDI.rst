@@ -22,9 +22,24 @@ Two signal types are available (``fitting.signalType``):
 
 Reference: `Zhang, H., Schneider, T., Wheeler-Kingshott, C.A., Alexander, D.C., 2012. NODDI: practical in vivo neurite orientation dispersion and density imaging of the human brain. NeuroImage 61, 1000-1016. <https://doi.org/10.1016/j.neuroimage.2012.03.072>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - multi-shell diffusion ``[x,y,z,Nvol]``
+   * - Fitted parameters
+     - ``S0``, ``ficvf``, ``fiso``, ``ODI``, fibre direction ``theta``, ``phi`` (rad)
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.03, ``decayRate`` 0, ``parameterTransform`` ``'linear'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``NODDI/demo_gpuNODDI_invivo.m``, ``NODDI/demo_noise_propagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuNODDI(b, bvec);
@@ -35,14 +50,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../NODDI/gpuNODDI.m
     :language: matlab
     :lines: 8-16,25-29
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuNODDI.rst
+
+Options
+^^^^^^^
 ``obj = gpuNODDI(b, bvec[, 'dpar', 1.7, 'diso', 3.0, 'shellTol', 0.05]);``
 
 .. list-table::
@@ -127,11 +144,25 @@ I/O overview
 .. note::
    The data are normalised voxel-wise by the mean b = 0 signal for the fit; ``S0`` is returned in data units (the fitted relative ``S0`` times ``out.signalScale``). Background voxels (b = 0 signal below 1% of its 99th percentile) are removed from the mask; use ``out.mask`` in later analysis. As with the other model classes, ``fit`` adapts the object's parameter list to the solver and to ``fitting.signalType``, so construct a new object for each fit with a different solver or signal type.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
+
+More options:
+
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``{'ficvf'}``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
 
 Validation
 ^^^^^^^^^^
-
 Against the UCL NODDI toolbox (v1.0, model ``WatsonSHStickTortIsoV_B0``, default fitting: grid search and maximum likelihood with a Rician noise model, σ estimated per voxel from the b = 0 volumes), on the protocol of an in vivo dataset (250 volumes: 26 b = 0, 32 directions at each of b = 0.4, 0.6, 0.9, 1.2, 1.6, 2.2, 3 ms/µm²):
 
 * **Forward model**: largest difference in the normalised signal 1.3e-5 (median 2e-8) over 300 random parameter sets; the UCL toolbox truncates the expansion at l = 12.
@@ -180,9 +211,21 @@ Against the UCL NODDI toolbox (v1.0, model ``WatsonSHStickTortIsoV_B0``, default
 * **In vivo** (2 axial slices of the same dataset, 8036 voxels, the preprocessed standard DWI): in voxels with fiso < 0.7, 'full' and the UCL toolbox agree voxel by voxel (correlation 0.993-0.994 for ficvf, 0.998-1.000 for ODI, 0.999-1.000 for fiso; white-matter medians 0.527 / 0.529 for ficvf and 0.224 / 0.224 for ODI). The differences larger than 0.05 (3% of the voxels) are in CSF-like voxels (fiso > 0.7), where neither fit determines ficvf or ODI. 'rotinv' agrees as well for ficvf and fiso; its grey-matter ODI median is 0.04 lower without the noise floor and 0.004 lower with it (σ from the residual of a 'full' fit).
 * **Time**, whole brain (163780 voxels, 250 volumes, one NVIDIA L40S): 'full' 6.5 min, 'rotinv' 1.1 min (without the noise floor; about 3 times the iterations with it); the UCL toolbox would take about 4.4 h on 12 CPU workers at the measured 0.1 s per voxel per worker. GPU memory predicted by the memory manager: about 11.5 GB for 'full' and 1.7 GB for 'rotinv' (larger volumes are segmented automatically).
 
-Example
-^^^^^^^
+In vivo example
+^^^^^^^^^^^^^^^
+A few slices of the public demo data fitted with the default settings, with MCMC (adaptive Metropolis-Hastings, 2 chains of 10\ :sup:`4` iterations) and with the option that matters most for this model. Script: ``tests/validation/model_figures/model_figure.m`` (``model_figure('NODDI', outDir)``).
 
+.. image:: ../_images/models/NODDI_figure.png
+   :width: 100%
+
+.. include:: ../_generated/figure_notes/NODDI.rst
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuNODDI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+Examples
+^^^^^^^^
 Example script for noise propagation (simulated data, 'full', 'rotinv' and mcmc):
 
 .. literalinclude:: ../../NODDI/demo_noise_propagation.m
@@ -192,8 +235,3 @@ Example script for in vivo data (public demo data ds006181; 'full' and 'rotinv' 
 
 .. literalinclude:: ../../NODDI/demo_gpuNODDI_invivo.m
     :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuNODDI`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.

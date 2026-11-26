@@ -13,9 +13,24 @@ with perfusion fraction :math:`f`, tissue diffusion coefficient :math:`D` and ps
 
 Reference: `Le Bihan, D., Breton, E., Lallemand, D., Aubin, M.L., Vignaud, J., Laval-Jeantet, M., 1988. Separation of diffusion and perfusion in intravoxel incoherent motion MR imaging. Radiology 168, 497-505. <https://doi.org/10.1148/radiology.168.2.3393671>`_
 
+At a glance
+^^^^^^^^^^^
+.. list-table::
+   :widths: 25 75
+
+   * - Data
+     - low-b diffusion ``[x,y,z,Nb]`` (b up to about 1 ms/µm²)
+   * - Fitted parameters
+     - ``S0`` (data units), perfusion fraction ``f``, ``D`` and ``Dstar`` (µm²/ms)
+   * - Solvers
+     - askadam, mcmc (MH, ensemble), mcmc_bayes
+   * - askadam defaults
+     - ``initialLearnRate`` 0.003, ``decayRate`` 0.002, ``parameterTransform`` ``'sigmoid'``, loss ``'L1'``, start ``'prior'`` (:ref:`askadam-class-defaults`)
+   * - Demos
+     - ``IVIM/demo_noise_propagation.m``
+
 Usage
 ^^^^^
-
 .. code-block::
 
     obj = gpuIVIM(b);
@@ -23,14 +38,16 @@ Usage
 
 Model parameters
 ^^^^^^^^^^^^^^^^
-
 .. literalinclude:: ../../IVIM/gpuIVIM.m
     :language: matlab
     :lines: 8-12,23-27
 
-I/O overview
-^^^^^^^^^^^^
+Bounds, default start and MCMC step of each parameter (amplitude parameters relative to the data scale):
 
+.. include:: ../_generated/params_gpuIVIM.rst
+
+Options
+^^^^^^^
 ``obj = gpuIVIM(b);``
 
 .. list-table::
@@ -55,7 +72,7 @@ I/O overview
    * - mask
      - 3D mask, [x,y,z]
    * - extraData
-     - Not used, kept for the common interface ([] is fine)
+     - ``[]``, or ``.noiseSigma`` / ``.priorLabels`` for ``mcmc_bayes`` (:ref:`mcmc-bayes`)
    * - fitting
      - Structure array for model parameter estimation (only class-specific options shown)
    * - fitting.solver
@@ -76,19 +93,32 @@ I/O overview
 .. note::
    As with the other model classes, ``fit`` adapts the object's parameter list to the solver (``noise`` exists for mcmc only), so construct a new object for each fit with a different solver.
 
-``estimate()`` also runs GACELLE's automatic GPU memory manager (``utils.find_optimal_segment_3D``) transparently, segmenting large volumes if required. See `Automatic GPU Memory Management <https://gacelle.readthedocs.io/en/latest/advanced/automatic_memory_management.html>`_ for the relevant ``fitting.autoMemManage``, ``fitting.NSegmentUser``, and ``fitting.segmentOverlap`` options.
+``estimate()`` runs the automatic GPU memory manager, which fits large volumes in segments (:ref:`automatic_memory_management`).
 
-Example
-^^^^^^^
+More options:
 
+.. list-table::
+   :widths: 30 15 55
+   :header-rows: 1
+
+   * - Option
+     - Default
+     - Description
+   * - ``fitting.regmap``
+     - ``{'f'}``
+     - map regularised by askadam TV when ``fitting.lambda`` > 0
+
+All solver options (:ref:`askadam-overview`, :ref:`mcmc-overview`) apply; the class defaults are listed in :ref:`askadam-class-defaults`.
+
+Bayesian priors (experimental)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuIVIM`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
+
+See :ref:`tutorial-mcmc_bayes_tutorial` for a worked example. In our tests the IVIM population prior mixed slowly (see the convergence warning in :ref:`mcmc-bayes`), so check ``out.hyper.rhat`` with care.
+
+Examples
+^^^^^^^^
 Example script for noise propagation:
 
 .. literalinclude:: ../../IVIM/demo_noise_propagation.m
     :language: matlab
-
-Bayesian priors (experimental)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuIVIM`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
-
-See :ref:`tutorial-mcmc_bayes_tutorial` for a worked example. In our tests the IVIM population prior mixed slowly (see the convergence warning in :ref:`mcmc-bayes`), so check ``out.hyper.rhat`` with care.
