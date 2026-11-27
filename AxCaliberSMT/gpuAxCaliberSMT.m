@@ -467,7 +467,7 @@ classdef gpuAxCaliberSMT < handle
             w = zeros([dims numel(this.b)*numel(l)],'single');
             for kl = 1:(lmax/2+1)
                 for kb = 1:numel(this.b)
-                    w(:,:,:,(kl-1)*numel(this.b)+kb) = this.Nav(kb) / (2*l(kl)+1);
+                    w(:,:,:,(kl-1)*numel(this.b)+kb) = this.Nav(kb) * (2*l(kl)+1);   % inverse noise variance of S_l: var(S_l) = sigma^2 / ((2l+1) N) (high SNR)
                 end
             end
             % if L1 then take square root
@@ -649,7 +649,7 @@ classdef gpuAxCaliberSMT < handle
         function [pars_best, sse_best] = likelihood(this, S0, x_train, S_train)
             
             lmax = 0;
-            wt = kron(ones(size(this.b)), 1./(2*(0:2:lmax)+1));
+            wt = kron(ones(size(this.b)), (2*(0:2:lmax)+1));
             wt = wt(:);
             nL = floor(lmax/2);
             S0 = S0(1:numel(this.b)*(nL+1),:);

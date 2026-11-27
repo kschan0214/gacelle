@@ -120,7 +120,7 @@ classdef NEXIrotinv < handle
             % pars = lsqnonlin(@(x)this.residuals(x, y),...
             %     start,lb,ub,A,B,[],[],[],options);
 
-            wt = kron(this.Nav(:), 1./(2*(0:2:lmax)+1));
+            wt = kron(this.Nav(:), (2*(0:2:lmax)+1));
             sqwt = sqrt(wt(:));
             pars = lsqnonlin(@(x)this.residuals(x, y, lmax, sqwt),...
                 start,lb,ub,options);
@@ -229,7 +229,7 @@ classdef NEXIrotinv < handle
         end
 
         function [pars_best, sse_best] = likelihood(this, S0, x_train, S_train, lmax)
-            wt = kron(this.Nav(:), 1./(2*(0:2:lmax)+1));
+            wt = kron(this.Nav(:), (2*(0:2:lmax)+1));
             wt = wt(:);
             nL = floor(lmax/2);
             S0 = S0(1:numel(this.b)*(nL+1),:);
