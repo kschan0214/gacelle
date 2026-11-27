@@ -258,6 +258,71 @@ Three central slices of the OSIPI TF2.4 in vivo brain data (3T, 15 b-values 0-10
 
 .. include:: ../_generated/figure_notes/IVIM.rst
 
+The same slab and masks fitted with the three OSIPI fits of the benchmark (Python; script
+``tests/validation/ivim_osipi/invivo_osipi.py``):
+
+.. image:: ../_images/models/IVIM_invivo_osipi.png
+   :width: 100%
+
+.. list-table:: Medians in the grey (GM) and white matter (WM) masks of the data set; D and D* in µm²/ms
+   :widths: 34 11 11 11 11 11 11
+   :header-rows: 1
+
+   * - Fit
+     - GM ``f``
+     - GM ``D``
+     - GM ``D*``
+     - WM ``f``
+     - WM ``D``
+     - WM ``D*``
+   * - GACELLE askadam
+     - 0.125
+     - 0.75
+     - 8.0
+     - 0.090
+     - 0.67
+     - 6.3
+   * - GACELLE MCMC (median)
+     - 0.091
+     - 0.79
+     - 22.6
+     - 0.057
+     - 0.71
+     - 24.4
+   * - GACELLE ``mcmc_bayes``, hierarchical ``f``, ``D`` (median)
+     - 0.077
+     - 0.81
+     - 22.0
+     - 0.039
+     - 0.73
+     - 29.1
+   * - OSIPI ``TF_reference_IVIMfit`` (consensus)
+     - 0.092
+     - 0.78
+     - 9.2
+     - 0.063
+     - 0.70
+     - 7.6
+   * - OSIPI ``IAR_LU_biexp``
+     - 0.114
+     - 0.76
+     - 6.6
+     - 0.083
+     - 0.68
+     - 5.0
+   * - OSIPI ``OGC_AmsterdamUMC_Bayesian_biexp``
+     - 0.113
+     - 0.76
+     - 10.0
+     - 0.081
+     - 0.68
+     - 7.8
+
+``D`` agrees between all fits (0.75-0.81 in GM). ``f`` from MCMC matches the consensus fit (0.091 vs 0.092 in GM),
+askadam is close to the two OSIPI least-squares fits, and the hierarchical prior gives the lowest ``f``. ``D*`` from
+MCMC (22-29) is about three times that of askadam and the OSIPI fits (5-10); in the phantom, the MCMC ``D*`` was the
+closest to the truth (see the benchmark above).
+
 Bayesian priors (experimental)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 With ``fitting.solver = 'mcmc'`` and ``fitting.mcmcClass = 'mcmc_bayes'``, ``gpuIVIM`` can be fitted with a hierarchical (population) prior and a spatial prior. The coupled priors need the whole volume in one GPU call. See :ref:`mcmc-bayes`.
