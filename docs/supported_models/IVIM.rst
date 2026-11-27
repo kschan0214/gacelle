@@ -145,7 +145,7 @@ s/mm²; 3 mm voxels, 67,102 brain voxels) with Rician noise at b = 0 SNR 10, 20,
 the whole volume; errors were measured on 2000 random voxels per tissue that are pure (tissue fraction ≥ 0.99).
 GACELLE: askadam (class defaults, ``bThreshold`` 0.3), askadam with 3D TV, MCMC (adaptive Metropolis-Hastings, 4
 chains of 10\ :sup:`5` iterations, ``D* >= 3``), ``mcmc_bayes`` with a hierarchical prior on ``f`` and ``D`` per tissue
-label (5×10\ :sup:`4` iterations; population R-hat ≤ 1.03) and with the spatial prior as well (``tau`` 2.5). OSIPI
+label (5×10\ :sup:`4` iterations; population R-hat ≤ 1.07) and with the spatial prior as well (``tau`` 2.5). OSIPI
 (Python wrappers, 16 CPU workers): ``TF_reference_IVIMfit`` (the segmented consensus fit, threshold 300 s/mm²),
 ``IAR_LU_biexp`` and ``OGC_AmsterdamUMC_Bayesian_biexp``.
 
@@ -234,8 +234,11 @@ label (5×10\ :sup:`4` iterations; population R-hat ≤ 1.03) and with the spati
 
 Notes:
 
-* At SNR 200 all methods recover ``D`` (median errors within ±1%) and, except askadam (``f`` −12%; with TV −11%), ``f``
-  (within ±1%); the ``D*`` RMSE was 15% (MCMC), 35-61% (OSIPI) and 60% (askadam).
+* At SNR 200 all methods recover ``D`` (median errors within ±1%) and ``f`` (within ±1%; ``mcmc_bayes`` −2%,
+  askadam −12%, with TV −11%); the ``D*`` RMSE was 14% (``mcmc_bayes``), 15% (MCMC), 35-61% (OSIPI) and 60% (askadam).
+* The shrinkage of the population prior fades with SNR: grey matter ``f`` −15% at SNR 50, −6% at SNR 100 and −2% at
+  SNR 200 (hierarchical prior; with the spatial prior −9%, −5% and −2%), while ``mcmc_bayes`` keeps the lowest RMSE of
+  ``f`` and ``D`` at every SNR.
 * The DRO has one parameter set per tissue. This suits population and spatial priors (and TV); in real tissue,
   which varies within a tissue type, their gain is smaller and they bias atypical voxels towards their tissue mean
   (here ``f`` −9 to −26%).
