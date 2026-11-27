@@ -66,6 +66,16 @@ validation and examples.
      - Rs, fs, f, Da, De (clinical: Rs, fs, f)
      - askadam, mcmc, mcmc_bayes
      - noise propagation
+   * - :ref:`gpuSANDIX <supportedmodels-sandix>`
+     - spherical means (and l = 2), several diffusion times
+     - Rs, fs, fa, Da, De, ra (exchange rate), p2
+     - askadam, mcmc, mcmc_bayes
+     - noise propagation
+   * - :ref:`gpuESANDIX <supportedmodels-esandix>`
+     - spherical means (and l = 2), several diffusion times
+     - as SANDIX + fimp (impermeable neurites)
+     - askadam, mcmc, mcmc_bayes
+     - noise propagation
    * - :ref:`gpuNEXI <supportedmodels-nexi>`
      - spherical means, several diffusion times
      - fa, Da, De, ra (exchange rate), p2
@@ -101,5 +111,5 @@ Groups
 ------
 
 The model pages are grouped in the navigation by data type: relaxometry and myelin water (GRE), diffusion signal
-representations (DTI, DKI, IVIM, MAP-MRI), diffusion microstructure (NODDI, SANDI, NEXI, AxCaliberSMT,
+representations (DTI, DKI, IVIM, MAP-MRI), diffusion microstructure (NODDI, SANDI, SANDIX, eSANDIX, NEXI, AxCaliberSMT,
 MEAxCaliberSMT, mcmicro) and QSM.

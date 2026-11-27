@@ -12,7 +12,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
     % Kwok-Shing Chan @ MGH
 
     properties (TestParameter)
-        model = {'NEXI','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI','DKI','NODDI'}
+        model = {'NEXI','SANDIX','ESANDIX','JointR1R2starMapping','GREMWI','mcmicro','IVIM','MCRMWI','DTI','DKI','NODDI'}
         ensembleModel = {'JointR1R2starMapping','GREMWI'}
     end
 
@@ -101,7 +101,7 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
         function p = hierParam(model)
             % one fitted parameter per model for the hierarchical prior
             switch model
-                case 'NEXI';                    p = {'fa'};
+                case {'NEXI','SANDIX','ESANDIX'}; p = {'fa'};
                 case 'JointR1R2starMapping';    p = {'R2star'};
                 case 'GREMWI';                  p = {'MWF'};
                 case {'mcmicro','IVIM'};        p = {'f'};
@@ -127,6 +127,21 @@ classdef McmcClassHookTest < matlab.unittest.TestCase
                     pars.ra = (1 - pars.fa) ./ tex;
                     pars.p2 = 0.05 + 0.45 * rand(1, Nsample);
                     obj = @() gpuNEXI(bval, BDELTA);
+                    o = obj(); s = o.FWD(pars, 2);
+                    y = permute(s + randn(size(s))/50, [3 2 4 1]);
+                    f.lmax = 2; f.start = 'likelihood';
+
+                case {'SANDIX','ESANDIX'}
+                    Nsample = 8; bval = [0, 2.3, 3.5, 4.8, 6.5, 0, 2.3, 3.5]; BDELTA = [13, 13, 13, 13, 13, 21, 21, 21];
+                    pars.Rs = 4 + 6 * rand(1, Nsample);
+                    pars.fs = 0.05 + 0.3 * rand(1, Nsample);
+                    pars.fimp = 0.15 * rand(1, Nsample);
+                    pars.fa = 0.1 + 0.7 * rand(1, Nsample);
+                    pars.Da = 1.5 + 1.5 * rand(1, Nsample);
+                    pars.De = 0.5 + 1.0 * rand(1, Nsample);
+                    pars.ra = (1 - pars.fa) ./ (2 + 48 * rand(1, Nsample));
+                    pars.p2 = 0.05 + 0.45 * rand(1, Nsample);
+                    if strcmp(model, 'SANDIX'); obj = @() gpuSANDIX(bval, 6, BDELTA); else; obj = @() gpuESANDIX(bval, 6, BDELTA); end
                     o = obj(); s = o.FWD(pars, 2);
                     y = permute(s + randn(size(s))/50, [3 2 4 1]);
                     f.lmax = 2; f.start = 'likelihood';

@@ -61,6 +61,8 @@ New here? Start with :ref:`gettingstarted-quick-start`, then :ref:`gettingstarte
 
    supported_models/NODDI
    supported_models/SANDI
+   supported_models/SANDIX
+   supported_models/eSANDIX
    supported_models/NEXI
    supported_models/AxCaliberSMT
    supported_models/MEAxCaliberSMT

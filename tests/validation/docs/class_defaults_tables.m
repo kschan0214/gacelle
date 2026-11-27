@@ -6,7 +6,7 @@ function class_defaults_tables(outDir)
 if nargin < 1; outDir = fullfile(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath'))))), 'docs', '_generated'); end
 addpath(fileparts(fileparts(fileparts(fileparts(mfilename('fullpath')))))); addpath_gacelle;
 C = {'gpuR2starMapping', 'gpuJointR1R2starMapping', 'gpuGREMWI', 'gpuMCRMWI', 'gpuDTI', 'gpuDKI', 'gpuIVIM', 'gpuMAPMRI', ...
-     'gpuNODDI', 'gpuSANDI', 'gpuNEXI', 'gpuAxCaliberSMT', 'gpuMEAxCaliberSMT', 'gpumcmicro', 'gpuPDF', 'gpumcTFI'};
+     'gpuNODDI', 'gpuSANDI', 'gpuSANDIX', 'gpuESANDIX', 'gpuNEXI', 'gpuAxCaliberSMT', 'gpuMEAxCaliberSMT', 'gpumcmicro', 'gpuPDF', 'gpumcTFI'};
 A = {'initialLearnRate', 'decayRate', 'parameterTransform', 'lossFunction', 'tol', 'convergenceGradTol', 'iteration', 'regmap', 'start'};
 M = {'algorithm', 'iteration', 'burnin', 'thinning', 'repetition', 'metric', 'mcmcClass', 'adaptStepSize', 'adaptCovariance'};
 write_table(fullfile(outDir, 'askadam_class_defaults.rst'), C, A, struct('solver', 'askadam'));
