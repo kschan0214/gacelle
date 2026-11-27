@@ -110,6 +110,7 @@ The figure shows the relative error of every setting (columns: ``initialLearnRat
 * **Accuracy:** for the models where ``1e-3`` / ``0`` was furthest from the best, the new defaults lower the error: NEXI 9%, R2* 7%, mcmicro 6%, AxCaliberSMT 5%. NEXI uses about 20% more iterations for this.
 * **No single setting suits every model.** Simple models with ``'linear'`` transform (R2*, JointR1R2*, DTI, DKI, NODDI) tolerate large steps (1e-2 to 3e-2); the multi-compartment models with ``'sigmoid'`` need smaller ones (1e-3 to 3e-3), and GREMWI keeps ``1e-3`` / ``0``.
 * **Iteration limit:** GREMWI, SANDI (before), mcmicro, R2* and NEXI often run to the default limit (10\ :sup:`4` iterations), whatever the learning rate: for them the stopping criteria, not the step size, limit the speed (see :ref:`askadam-convergence-epsilon`).
+* **IVIM, D\* on large volumes:** on whole-brain volumes of the OSIPI brain phantom (:ref:`supportedmodels-ivim`), ``3e-3`` / ``2e-3`` leaves D* well below its minimum after 10\ :sup:`4` iterations (median −46% at SNR 200); ``1e-2`` / ``0`` reaches −3% there, but makes f and D noisier below SNR 100 (more high-f, low-D voxels). The default is kept; raise the learning rate when D* matters and the SNR is high.
 
 Across the models
 -----------------

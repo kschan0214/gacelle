@@ -7,7 +7,7 @@ function model_figure(model, outDir, smoke, opts)
 %   model_figure('NEXI', outDir, false, opts)  convergence check: opts.mcmc overrides MCMC fields (e.g. repetition 4,
 %                                          overdisp 0.1 for dispersed starts), opts.nslice, opts.mcmcOnly, opts.tag (file suffix)
 %
-% Models: R2star, JointR1R2star, GREMWI, MCRMWI, PDF, mcTFI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro.
+% Models: R2star, JointR1R2star, GREMWI, MCRMWI, PDF, mcTFI, DTI, NODDI, SANDI, NEXI, AxCaliberSMT, mcmicro, IVIM.
 % Optional comparison: NODDI with the UCL NODDI toolbox if environment variable GACELLE_UCL_NODDI points to it. Writes
 % <model>_figure.png, <model>_figure.mat (maps, times, R-hat) and <model>_figure.txt to outDir. The figures are short
 % demonstrations on a few slices (not converged reference results): MCMC settings are modest, see below.
@@ -92,6 +92,14 @@ switch model
         fit = @(f) gpuAxCaliberSMT(X.bval, X.ldelta, X.BDELTA, 1.7, 1.7, 1.7, 3).estimate(y, X.mask, E, f);
         runs = {'askadam', AS(); 'askadam + 3D TV', AS('regmap', {{'a', 'f'}}, 'lambda', {{1e-5, 1e-4}}, 'TVmode', '3D', 'voxelSize', X.voxelSize); 'mcmc (mean)', MC};
         show = {'a', [0 6]; 'f', [0 1]; 'fcsf', [0 0.5]};
+    case 'IVIM'
+        % OSIPI TF2.4 in vivo brain data (Zenodo 22959607); trace-weighted signal, b-value cut-off 0.3 ms/um2 for the start
+        X = load_ivim_demo(ns); BH = MC; BH.bThreshold = 0.3; BH.mcmcClass = 'mcmc_bayes'; BH.likelihood = 'marginal_S0noise';
+        BH.S0Param = 'S0'; BH.prior.hierarchical = struct('params', {{'f', 'D'}}); MC.bThreshold = 0.3;
+        MC.metric = {'median', 'std'}; BH.metric = {'median', 'std'};   % posterior median: the f posterior is right-skewed
+        fit = @(f) gpuIVIM(X.b).estimate(X.y, X.mask, ivim_extra(f, X), f);
+        runs = {'askadam', AS('bThreshold', 0.3); 'mcmc (median)', MC; 'mcmc_bayes, hier. f, D (median)', BH};
+        show = {'f', [0 0.3]; 'D', [0 3]; 'Dstar', [0 100]};
     case 'mcmicro'
         X = load_dwi_demo(ns); k = X.BDELTA == min(X.BDELTA); [y, E] = dwi_sub(X, k);
         fit = @(f) gpumcmicro(X.bval(k)).estimate(y, X.mask, E, f);
@@ -107,7 +115,7 @@ diary(fullfile(outDir, [model '_figure.log']));
 R = struct('label', runs(:,1), 'maps', [], 'tt', 0, 'rhat', NaN);
 for r = 1:size(runs, 1)
     rng(seed); gpurng(seed); t0 = tic; [~, out] = evalc('fit(runs{r,2})'); R(r).tt = toc(t0);
-    src = 'final'; if strcmp(runs{r,2}.solver, 'mcmc'); src = 'mean'; end
+    src = 'final'; if strcmp(runs{r,2}.solver, 'mcmc'); src = 'mean'; if isfield(runs{r,2}, 'metric') && any(strcmp(runs{r,2}.metric, 'median')); src = 'median'; end; end
     for p = 1:size(show, 1); R(r).maps.(show{p,1}) = getmap(out, src, show{p,1}); end
     if isfield(out, 'diagnostics') && isfield(out.diagnostics, 'rhat')
         rh = struct2cell(out.diagnostics.rhat); rh = rh(cellfun(@isnumeric, rh)); mk = X.mask; rh = cellfun(@(x) median(x(mk & isfinite(x))), rh);
@@ -169,6 +177,11 @@ cmd = sprintf('"%s" -quiet "%s" -coord 3 %s "%s" && "%s" -quiet -noise "%s" "%s"
     fullfile(t, 'b0.nii'), fullfile(bin, 'dwidenoise'), fullfile(t, 'noise.nii'), fullfile(t, 'b0.nii'), fullfile(t, 'b0_den.nii'));
 [s, msg] = system(cmd); if s ~= 0; error('model_figure:mrtrix', 'MRtrix dwidenoise failed (set GACELLE_MRTRIX):\n%s', msg); end
 n = double(niftiread(fullfile(t, 'noise.nii'))); n = n(:, :, X.z) .* X.mask;
+end
+
+function E = ivim_extra(f, X)
+% tissue labels (1 GM, 2 WM, 0 other) for the hierarchical prior of mcmc_bayes; nothing for the other fits
+E = []; if isfield(f, 'mcmcClass') && strcmp(f.mcmcClass, 'mcmc_bayes'); E = struct('priorLabels', X.labels); end
 end
 
 function [y, E] = dwi_sub(X, k)

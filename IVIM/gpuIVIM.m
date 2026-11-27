@@ -21,7 +21,7 @@ classdef gpuIVIM < handle
     % Bounds as in BayesIVIM (Spinner et al. 2021), suited to brain IVIM (Dstar of a few um2/ms);
     % Dstar > D is not enforced, so D and Dstar can swap in poorly determined voxels.
         modelParams     = { 'S0';  'f';    'D'; 'Dstar'; 'noise'};
-        ub              = [    2;    1;    2.5;      50;     0.1];
+        ub              = [    2;    1;    3.5;     100;     0.1];
         lb              = [    0;    0;      0;       0;   0.001];
         startPoint      = [    1;  0.1;      1;      20;    0.01];
         step            = [ 0.01; 0.02;   0.02;       1;   0.005];
@@ -257,7 +257,13 @@ classdef gpuIVIM < handle
             fitting.modelParams     = this.modelParams;
             % set fitting boundary if no input from user
             if isempty( fitting.ub); fitting.ub = this.ub(1:numel(fitting.modelParams)); end
-            if isempty( fitting.lb); fitting.lb = this.lb(1:numel(fitting.modelParams)); end
+            if isempty( fitting.lb)
+                fitting.lb = this.lb(1:numel(fitting.modelParams));
+                % MCMC: D* >= 3 um2/ms by default. With D* close to D the two exponentials merge and f is free, so
+                % the posterior has a long f ridge (up to f = 1) that inflates posterior summaries of f. askadam keeps
+                % lb = 0 (its point estimates do not follow the ridge). Set fitting.lb to override.
+                if strcmpi(fitting.solver, 'mcmc'); fitting.lb(strcmp(fitting.modelParams, 'Dstar')) = 3; end
+            end
 
             %%%%%%%%%%%%%%%%%%%% End 1 %%%%%%%%%%%%%%%%%%%%
 
