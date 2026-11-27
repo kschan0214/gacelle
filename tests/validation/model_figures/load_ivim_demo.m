@@ -1,8 +1,9 @@
-function D = load_ivim_demo(nslice)
+function D = load_ivim_demo(nslice, ivim_invivo_dir)
 %LOAD_IVIM_DEMO OSIPI TF2.4 in vivo brain IVIM data (Zenodo 22959607; downloaded to ~/Downloads/OSIPI_TF24_zenodo22959607
-% if absent), a slab of nslice slices around the middle of the volume. D.y [x,y,z,15] trace-weighted signal (geometric
+% if absent; or the folder given as second input), a slab of nslice slices around the middle of the volume. D.y [x,y,z,15] trace-weighted signal (geometric
 % mean over the 6 directions), D.b [ms/um2], D.mask, D.labels (1 GM, 2 WM); mask = GM | WM, D.z.
-ivim_invivo_dir = fullfile('~/Downloads', 'OSIPI_TF24_zenodo22959607'); check_ivim_invivo_demo_data;
+if nargin < 2 || isempty(ivim_invivo_dir); ivim_invivo_dir = fullfile('~/Downloads', 'OSIPI_TF24_zenodo22959607'); end
+check_ivim_invivo_demo_data;
 P = fullfile(ivim_invivo_dir, 'Data', 'brain');
 dwi = double(niftiread(fullfile(P, 'brain.nii.gz'))); bval = readmatrix(fullfile(P, 'brain.bval'), 'FileType', 'text');
 zc = round(0.5 * size(dwi, 3)); z = zc - floor((nslice-1)/2) + (0:nslice-1);

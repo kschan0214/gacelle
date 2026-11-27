@@ -242,6 +242,9 @@ Notes:
 * With the Rician likelihood of ``mcmc_bayes`` and the known noise level, the MCMC results were practically the same
   as with the default Gaussian likelihood at these SNRs.
 
+Scripts: ``tests/validation/ivim_osipi/`` (``README.md`` lists the steps; data and results are not part of the
+repository). The figure notes of the model pages are generated with ``tests/validation/model_figures/figure_notes.py``.
+
 In vivo example
 ^^^^^^^^^^^^^^^
 

@@ -38,6 +38,23 @@ classdef SmokeFit_IVIMTest < matlab.unittest.TestCase
             SmokeFit_IVIMTest.verifyMaps(testCase, out, 'mean', mask);
         end
 
+        function testMcmcDstarLowerBound(testCase)
+            % MCMC: D* >= 3 um2/ms by default (keeps the posterior off the f-D* ridge at D* ~ D); fitting.lb overrides it
+            gacelletest.assumeGPU(testCase);
+            [~, mask, b, T] = SmokeFit_IVIMTest.data();
+            bb  = reshape(b, 1, 1, 1, []);                       % true D* = 1.5: an unbounded posterior samples D* < 3
+            y   = T.S0 .* (T.f.*exp(-bb*1.5) + (1-T.f).*exp(-bb.*T.D)) + 500/100 * randn([size(mask) numel(b)]);
+            f   = struct('solver','mcmc','algorithm','MH','iteration',300,'burnin',0.5,'thinning',5,'metric',{{'median'}});
+            out = gpuIVIM(b).estimate(y, mask, [], f);
+            testCase.verifyGreaterThanOrEqual(min(out.posterior.Dstar(:)), 3 - 1e-4, 'default MCMC lower bound of D*');
+            f0  = f; f0.lb = [0 0 0 0 0.001];
+            out = gpuIVIM(b).estimate(y, mask, [], f0);
+            testCase.verifyLessThan(min(out.posterior.Dstar(:)), 3, 'without the bound the posterior reaches D* < 3');
+            f.lb = [0 0 0 5 0.001];
+            out = gpuIVIM(b).estimate(y, mask, [], f);
+            testCase.verifyGreaterThanOrEqual(min(out.posterior.Dstar(:)), 5 - 1e-4, 'user lower bound of D*');
+        end
+
         function testBvalueUnitGuard(testCase)
             testCase.verifyError(@() gpuIVIM([0 50 100 200 500 800]), 'gpuIVIM:bval');   % s/mm2
             testCase.verifyError(@() gpuIVIM([0 0 0.5]), 'gpuIVIM:bval');                % < 3 distinct b
